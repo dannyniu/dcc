@@ -35,7 +35,7 @@ lex_elem_t CLexElems[] = {
       "alignas|alignof|_Alignas|_Alignof|sizeof|_Countof|"
       "auto|bool|_Bool|struct|union|enum|true|false|nullptr|"
       "void|char|short|int|long|float|double|signed|unsigned|_Generic|_Imaginary|"
-      "static_assert|_Static_assert|typeof(_unqual)|"
+      "static_assert|_Static_assert|typeof(_unqual)?|"
       "return|break|continue|switch|case|default|"
       "if|else|while|do|for|goto|_Noreturn|"
       "extern|static|typedef|inline|register|const(expr)?|volatile|restrict",

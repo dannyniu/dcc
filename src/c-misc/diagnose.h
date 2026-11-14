@@ -3,7 +3,7 @@
 #ifndef c_misc_diagnose_h
 #define c_misc_diagnose_h 1
 
-//#define DccTrainingWheel 1 // Option for me (@dannyniu) while developing.
+#define DccTrainingWheel 1 // Option for me (@dannyniu) while developing.
 
 enum {
     elog_raw = -1,
@@ -23,8 +23,8 @@ void ccDiagnose(int level, const char *msg, ...);
                (char *)s2data_weakmap(ctx_tu->HotFile), __VA_ARGS__)
 #else
 #define __diagnose_msg_concat__(level, ctx_tu, msg, submsg, ...)        \
-    ccDiagnose(level, "%s %s: in file \"%s\", "                         \
-               msg submsg "\n", __FILE__, __func__,                     \
+    ccDiagnose(level, "%s %s %d: in file \"%s\", "                      \
+               msg submsg "\n", __FILE__, __func__, __LINE__,           \
                (char *)s2data_weakmap(ctx_tu->HotFile), __VA_ARGS__)
 #endif // DccTrainingWheel
 

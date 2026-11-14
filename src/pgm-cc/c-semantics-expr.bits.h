@@ -2,128 +2,101 @@
 
 #include "c-semantics.errchk.bits.h"
 
+// Binary Arithmetic Expressions (Partially Implemented 2026-10-16).
+
 X( addexpr_add,
 
-   Dependencies, ( OpTerm(0) OpTerm(2) ),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrADD(node, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       OpTerm(0) OpTerm(2)
+       *dish = MetaInstrADD(node, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( addexpr_subtract,
 
-   Dependencies, ( OpTerm(0) OpTerm(2) ),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrSUB(node, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       OpTerm(0) OpTerm(2)
+       *dish = MetaInstrSUB(node, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( mulexpr_multiply,
 
-   Dependencies, ( OpTerm(0) OpTerm(2) ),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrMUL(node, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       OpTerm(0) OpTerm(2)
+       *dish = MetaInstrMUL(node, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( mulexpr_divide,
 
-   Dependencies, ( OpTerm(0) OpTerm(2) ),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrDIV(node, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       OpTerm(0) OpTerm(2)
+       *dish = MetaInstrDIV(node, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( mulexpr_remainder,
 
-   Dependencies, ( OpTerm(0) OpTerm(2) ),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrREM(node, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       OpTerm(0) OpTerm(2)
+       *dish = MetaInstrREM(node, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
+// Integer Literals (Work-In-Progress 2026-10-16).
+
 X( const_binlit,
 
-   Dependencies, (;),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
 
 X( const_octlit,
 
-   Dependencies, (;),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
 
 X( const_declit,
 
-   Dependencies, (;),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
 
 X( const_hexlit,
 
-   Dependencies, (;),
-   NodeColoring, (
-       mInstr_t *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       node->value = dish->pobj;
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish->cookie) > 1 ) dish->reuseCandidate = true; ),
-
-   OperandDiscount, (OperandDiscount_UnsequencedExpr(node, ctx)),
-   CollectReuseStats, (CollectReuseStats_UnsequencedExpr(node, ctx)),
+   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   ProbeActions, (
+       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
+       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )

@@ -53,7 +53,13 @@ void fprint_minstr(FILE *fp, mInstr_t *ins)
     fprint_operand(fp, ins), fprintf(fp, ",\t");
     fprint_operand(fp, ins->op), fprintf(fp, ",\t");
     fprint_operand(fp, ins->op1), fprintf(fp, ",\t");
-    fprint_operand(fp, ins->op2), fprintf(fp, "\n");
+    fprint_operand(fp, ins->op2), fprintf(fp, ",\t");
+    if( ins->compconst )
+    {
+        // 2026-10-15 TODO: print floating points.
+        fprintf(fp, "; %lld", *(long long *)s2data_weakmap((s2data_t *)ins->payload));
+    }
+    fprintf(fp, "\n");
 }
 
 void print_regid(regid_t x){ fprint_regid(stdout, x); }

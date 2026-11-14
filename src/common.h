@@ -47,4 +47,10 @@ struct logging_ctxbase {
 #define DEPRECATED
 #endif // __has_attribute(deprecated)
 
+#if __has_attribute(nonstring)
+#define NONSTRING [[nonstring]]
+#else
+#define NONSTRING
+#endif // __has_attribute(nonstring)
+
 #endif /* dcc_common_h */

@@ -71,3 +71,153 @@ intptr_t *CookieTable_pEntry(CookieTable *root, const void *cookie)
         continue;
     }
 }
+
+static inline uint32_t rotl(uint32_t a, int s)
+{
+    return (a << s) | (a >> (32 - s));
+}
+
+uint32_t RiceFry(uint32_t u, uint32_t v, uint32_t w, uint32_t c)
+{
+    register uint32_t x, y, z;
+
+    x = rotl(u, 3) + (v & w);
+    y = rotl(v, 8) + (u & w);
+    z = rotl(w, 9) + (u & v);
+
+    u = rotl(x, 13) ^ (y + z);
+    v = rotl(y, 16) ^ (x + z);
+    w = rotl(z, 19) ^ (x + y);
+
+    return (x ^ y ^ z) ^ (u + v + w + c);
+}
+
+#include <s2dict.h>
+#define GOLDEN_RATIO 0x93e77900
+
+static cookie_t RiceFryEnc(cookie_t x, char funcname[4], int reverse, int klen, const uint8_t key[klen])
+{
+    int i;
+    uint32_t *X = (uint32_t *)&x;
+
+    if( !reverse )
+    {
+        for(i=0; i<4; i++)
+        {
+            X[i & 3] ^= RiceFry(
+                X[(i + 1) & 3],
+                X[(i + 2) & 3],
+                X[(i + 3) & 3],
+                GOLDEN_RATIO | funcname[i]);
+        }
+
+        for(i=0; i<klen; i++)
+        {
+            X[i & 3] ^= RiceFry(
+                X[(i + 1) & 3],
+                X[(i + 2) & 3],
+                X[(i + 3) & 3],
+                GOLDEN_RATIO | key[i]);
+        }
+
+        for(i=0; i<4; i++)
+        {
+            X[i & 3] ^= RiceFry(
+                X[(i + 1) & 3],
+                X[(i + 2) & 3],
+                X[(i + 3) & 3],
+                GOLDEN_RATIO | funcname[i]);
+        }
+    }
+    else
+    {
+        for(i=4; i-->0; )
+        {
+            X[i & 3] ^= RiceFry(
+                X[(i + 1) & 3],
+                X[(i + 2) & 3],
+                X[(i + 3) & 3],
+                GOLDEN_RATIO | funcname[i]);
+        }
+
+        for(i=klen; i-->0; )
+        {
+            X[i & 3] ^= RiceFry(
+                X[(i + 1) & 3],
+                X[(i + 2) & 3],
+                X[(i + 3) & 3],
+                GOLDEN_RATIO | key[i]);
+        }
+
+        for(i=4; i-->0; )
+        {
+            X[i & 3] ^= RiceFry(
+                X[(i + 1) & 3],
+                X[(i + 2) & 3],
+                X[(i + 3) & 3],
+                GOLDEN_RATIO | funcname[i]);
+        }
+    }
+
+    return x;
+}
+
+cookie_t RiceFry_MPad(cookie_t x)
+{
+    return RiceFryEnc(x, "mpad", false, S2_DICT_HASH_MAX, s2dict_siphash_key);
+}
+
+cookie_t RiceFry_Enciph(cookie_t x, cookie_t tweak)
+{
+    x = CookieXor(x, tweak);
+    x = RiceFryEnc(CookieXor(x, tweak), "ciph", false, S2_DICT_HASH_MAX, s2dict_siphash_key);
+    return CookieXor(x, tweak);
+}
+
+cookie_t RiceFry_Deciph(cookie_t x, cookie_t tweak)
+{
+    x = CookieXor(x, tweak);
+    x = RiceFryEnc(CookieXor(x, tweak), "ciph", true, S2_DICT_HASH_MAX, s2dict_siphash_key);
+    return CookieXor(x, tweak);
+}
+
+cookie_t RiceFry_BinOp(cookie_t a, cookie_t b, short opcode, bool is_commutative)
+{
+    cookie_t tweak;
+    short *T = (void *)&tweak;
+    uint16_t *A = (void *)&a, *B = (void *)&b;
+    size_t i;
+
+    *T = opcode;
+    tweak.cookie_type = cookie_type_hash_tweak;
+
+    a = RiceFry_Enciph(a, tweak);
+    b = RiceFry_Deciph(b, tweak);
+
+    for(i=0; i*sizeof(uint16_t)<sizeof(cookie_t); i+=sizeof(uint16_t))
+    {
+        A[i] = is_commutative ? A[i] + B[i] : A[i] - B[i];
+    }
+    return a;
+}
+
+cookie_t RiceFry_BinOpUndo(cookie_t a, cookie_t b, short opcode, bool is_commutative)
+{
+    cookie_t tweak;
+    short *T = (void *)&tweak;
+    uint16_t *A = (void *)&a, *B = (void *)&b;
+    size_t i;
+
+    *T = opcode;
+    tweak.cookie_type = cookie_type_hash_tweak;
+
+    b = RiceFry_Enciph(b, tweak);
+
+    for(i=0; i*sizeof(uint16_t)<sizeof(cookie_t); i+=sizeof(uint16_t))
+    {
+        A[i] = is_commutative ? A[i] - B[i] : A[i] + B[i];
+    }
+
+    a = RiceFry_Deciph(a, tweak);
+    return a;
+}

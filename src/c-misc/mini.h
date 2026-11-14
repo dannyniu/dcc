@@ -61,11 +61,17 @@ enum mini_predicates {
     mini_ne,
     mini_lt,
     mini_le,
+
+    // Added 2026-10-29:
+    // prevent the store/load from being optimized away.
+    mini_volatile_access,
 };
 
 enum mini_scalar_types {
     mVoid,
-    mChar, // 'implementation'-defined signedness.
+    mNullPtrT, // 2026-11-08: Not sure how to integrate, but keeping it for now.
+    mBool, // implementation-defined size.
+    mChar, // implementation-defined signedness.
     miChar, // signed
     muChar, // unsigned
     miShort,
@@ -119,18 +125,13 @@ struct mInstr {
     // metadata attached to `lalr_prod_t` nodes.
     bool reuseCandidate;
 
-    // 2026-08-25:
-    // It's evaluated, and is waiting for its co-operand
-    // to compute an expression. If not, Omega will not
-    // indicate this node as yet needing eviction.
-    //- bool evaluated_waiting_for_use;
-    //- bool consumed_by_user; // 2026-08-25: wild guess it's not used
-    // 2026-10-07:
-    // The above 2 fields are removed per deprecation.
-
     // 2026-09-26:
     // can be considered loosely as 'non-void'.
     bool registerLoadable;
+
+    // 2026-10-14:
+    // consulted by META directly, when making decisions.
+    bool compconst; // compile-time constant.
 
     // these two are chosen by META in consultation with Omega.
     //
@@ -157,8 +158,7 @@ struct mInstr {
 
     // 2026-08-14:
     // e.g.
-    // - operand data value for IMM (2026-08-24: it's
-    //   probably more efficient to put it in `misc`),
+    // - operand data value for IMM,
     // - `lex_token_t` for SYM, LAB,
     // - `mInstr_t` for operands that're not owned elsewhere.
     //

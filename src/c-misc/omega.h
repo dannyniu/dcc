@@ -8,6 +8,8 @@
 #include "../lalr-common/lalr.h"
 #include "mini.h"
 
+typedef struct dcc_omega dccOmega_t;
+
 // Can be embedded onto the data buffer of an `s2data_t` object.
 typedef struct {
     // the actual size of this structure.
@@ -19,6 +21,106 @@ typedef struct {
 
     // Other ABI-defined info.
 } omega_type_desc_t;
+
+#define S2_OBJ_TYPE_TYDECL_INFO 0x2045
+
+typedef struct dcc_tydecl_info dcc_tydecl_info_t;
+
+struct dcc_tydecl_info {
+    s2obj_base;
+
+    // - 0: Not a specifier (may be a declarator, or a list thereof).
+    // - 1: Built-in type specifier or qualifier.
+    // - 2: `struct-or-union-specifier`.
+    // Others TBD.
+    short species;
+
+    // When species is 1:
+    // one of the `mini_scalar_types` enumerands.
+    // Like `size/align`, this is a property of the declarand.
+    short type;
+
+    // When species is 2:
+    // - false means evaluating a union,
+    // - true means evaluating a struct.
+    short misc;
+
+    // **important**.
+    // defined only for types and objects (literally, per standard).
+    // not applicable to members and their lists, as they aren't types or objects.
+    short is_complete;
+
+    // 2026-10-11 TODO: bit fields.
+    short bit_begin;
+    short bits_span;
+
+    // Only valid for `species == 1`. Tracks the presence
+    // of storage/type specifier/qualifier keywords.
+    // The special value -1 is used to propagate
+    // errors detected in the (right-)recursion
+    // chain, where diagnoses are reported.
+    // (Perhaps-TODO: _Complex, _BitInt(ce), etc.)
+#define TYPE_SPEC_VOID     1L
+#define TYPE_SPEC_BOOL     2L
+#define TYPE_SPEC_CHAR     4L
+#define TYPE_SPEC_SHORT    8L
+#define TYPE_SPEC_INT      16L
+#define TYPE_SPEC_FLOAT    32L
+#define TYPE_SPEC_DOUBLE   64L
+#define TYPE_SPEC_SIGNED   128L
+#define TYPE_SPEC_UNSIGNED 256L
+#define TYPE_SPEC_LONG     512L
+#define TYPE_SPEC_LLONG    (TYPE_SPEC_LONG + TYPE_SPEC_LONG)
+
+    // When processing the `long` specifier,
+    // there can be multiple of them,
+    // and overflowing the following limit
+    // triggers an immediate fatal error.
+#define TYPE_SPEC_LMASK    (8192L-TYPE_SPEC_LONG)
+
+    // Added 2026-11-10:
+    // User-defined type(s). This is a processing path trigger
+    // when standard-keywords are mixed with user-defined types.
+#define TYPE_SPEC_UDEF     65536L
+    int32_t flagset;
+
+    // Only valid for `species == 2`.
+    s2dict_t *member_names;
+
+    // Offset of a struct member from the beginning of the struct.
+    int64_t baseaddr; // **important** for struct members.
+
+    // When the evaluation of a piece of declaration is complete,
+    // these fields contain the said properties pertaining to
+    // the _declarands_ rather than specifiers, members declarators lists,
+    // or anything else that's inaccessible as objects.
+    //
+    // Note: the term 'declarand' is a dcc invention and is
+    // not (yet) a standard term. The need arise to distinguish
+    // the properties of the specifier and declared identifier,
+    // and since certain declarators are abstract (i.e. having no identifier),
+    // the use of the term 'declarand' seems natural.
+    int64_t size; // **important** for leaf declarands.
+    int64_t align; // **important** for leaf declarands.
+
+    // Declarand and declarator are, in a way, two sides of the same coin -
+    // in that a declarator takes a specifier or another declarator as input,
+    // and produces a declarand or another declarator as output.
+    // Here, we refer to these 'input' as 'base'.
+    int64_t size_ofbase, align_ofbase; // **important** for declarators.
+
+    // flags defined by specific omega instances.
+    uint64_t machine_specific1;
+    uint64_t machine_specific2;
+};
+
+dcc_tydecl_info_t *dcc_tydecl_create();
+void fprint_tydecl(FILE *fp, dcc_tydecl_info_t *x, int indentlevel);
+
+typedef void (*omega_aggregate_type_mapreduce_func)(
+    dcc_tydecl_info_t *mdl,
+    dcc_tydecl_info_t *md,
+    dcc_tydecl_info_t *nt);
 
 // information regarding function call arguments and return result.
 typedef struct {
@@ -40,10 +142,24 @@ typedef struct {
 // perhaps wrapped in an `s2ref_t`.
 typedef struct omega_func_args_placer omega_func_args_placer_t;
 
+typedef int (*func_args_placer_supply_prototype_t)(
+    omega_func_args_placer_t *ctx,
+    lalr_prod_t *specifier,
+    lalr_prod_t *declarator);
+
+typedef int (*func_args_placer_query_for_result_t)(
+    omega_func_args_placer_t *ctx,
+    omega_operand_info_t *opinfo);
+
+typedef int (*func_args_placer_query_for_nextarg_t)(
+    omega_func_args_placer_t *ctx,
+    omega_operand_info_t *opinfo);
+
 struct omega_func_args_placer
 {
     int (*supply_prototype)(
         omega_func_args_placer_t *ctx,
+        lalr_prod_t *specifier,
         lalr_prod_t *declarator);
 
     int (*query_placement_for_result)(
@@ -154,9 +270,8 @@ typedef struct {
     cookie_t value_current;
 } register_file_entry_t;
 
-typedef struct dcc_omega dccOmega_t;
-
 typedef omega_register_allocator_t *(*create_register_allocator_ctx_func)();
+typedef omega_func_args_placer_t *(*create_func_args_placer_ctx_func)();
 
 struct dcc_omega {
     bool char_is_signed;
@@ -166,7 +281,9 @@ struct dcc_omega {
     // Indexed with `mini_scalar_types` enumeration constants.
     omega_type_desc_t **types_descs;
 
-    omega_func_args_placer_t (*create_func_args_placer_ctx)();
+    omega_aggregate_type_mapreduce_func aggregate_type_mapreduce;
+
+    create_func_args_placer_ctx_func create_func_args_placer_ctx;
 
     create_register_allocator_ctx_func create_register_allocator_ctx;
 };

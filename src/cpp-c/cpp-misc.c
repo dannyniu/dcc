@@ -69,6 +69,10 @@ cpptu_t *cpptu_create(char *sourcefile, cpptu_t *parent)
 
 extern strvec_t *ns_rules_ppexpr, *ns_rules_c;
 
+// Added 2026-11-08:
+// Having the content of "./"; for hash-table chains.
+s2data_t *dotdotslash = NULL;
+
 bool ccPreprocInit()
 {
     int subret = 0, i;
@@ -90,16 +94,19 @@ bool ccPreprocInit()
         if( subret != 0 ) goto cleanup;
     }
 
-    ns_rules_ppexpr = strvec_create();
+    dotdotslash = s2data_from_str("../");
     ns_rules_c = strvec_create();
-    if( !ns_rules_ppexpr ) goto cleanup;
+    ns_rules_ppexpr = strvec_create();
+    if( !dotdotslash ) goto cleanup;
     if( !ns_rules_c ) goto cleanup;
+    if( !ns_rules_ppexpr ) goto cleanup;
 
     return true;
 
 cleanup:
-    if( ns_rules_ppexpr ) s2obj_release(ns_rules_ppexpr->pobj);
+    if( dotdotslash ) s2obj_release(dotdotslash->pobj);
     if( ns_rules_c ) s2obj_release(ns_rules_c->pobj);
+    if( ns_rules_ppexpr ) s2obj_release(ns_rules_ppexpr->pobj);
 
     for(i=0; CNumLexElems[i].pattern; i++)
     {
@@ -118,8 +125,9 @@ void ccPreprocFin()
 {
     int i;
 
-    if( ns_rules_ppexpr ) s2obj_release(ns_rules_ppexpr->pobj);
+    if( dotdotslash ) s2obj_release(dotdotslash->pobj);
     if( ns_rules_c ) s2obj_release(ns_rules_c->pobj);
+    if( ns_rules_ppexpr ) s2obj_release(ns_rules_ppexpr->pobj);
 
     for(i=0; CNumLexElems[i].pattern; i++)
     {

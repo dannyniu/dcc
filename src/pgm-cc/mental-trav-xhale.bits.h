@@ -18,13 +18,11 @@ struct eval_stack_chained_ctx {
 
 #define Exhalation(...) __VA_ARGS__
 
-#define X(rule, deps, children,                                         \
-          phase1, actions1,                                             \
-          phase2, actions2,                                             \
-          phase3, actions3,                                             \
-          phasex, exhalation, ...)                                      \
+#define X(rule, decls, vardecls,                                        \
+          actions1, actions1body,                                       \
+          exhalation, exhalationbody, ...)                              \
     if( rfp == rule ) {                                                 \
-        phasex exhalation;                                              \
+        exhalation exhalationbody;                                      \
         if( *operand_index < 0 ) {                                      \
             assert( *operand_index == -1 );                             \
             goto finish_eval_1term;                                     \
@@ -40,6 +38,8 @@ struct eval_stack_chained_ctx {
             operand_index = &sp->operand_index;                         \
             goto start_evaluation;                                      \
         } } else
+
+#define Y(...) // Declarations are not used during exhalation.
 
 int XhaleTravIdent(lalr_prod_t *code, dccMeta_t *ctx)
 {

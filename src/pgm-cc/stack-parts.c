@@ -12,18 +12,18 @@ s2dict_t *ScopedDecls_Push1Scope(s2list_t *sd)
     return head;
 }
 
-void ScopedDecls_Pop1Scope(s2list_t *sd)
+s2dict_t *ScopedDecls_Pop1Scope(s2list_t *sd)
 {
-    s2obj_t *head;
+    s2dict_t *head;
 
     s2list_seek(sd, 0, S2_LIST_SEEK_SET);
-    s2list_shift(sd, &head);
+    s2list_shift_T(s2dict_t)(sd, &head);
 
     assert( head );
-    s2obj_release(head);
+    return head;
 }
 
-int ScopedDecls_Lookup(s2list_t *sd, s2data_t *ident, dcc_decl_info_t **out)
+int ScopedDecls_Lookup(s2list_t *sd, s2data_t *ident, dcc_vardecl_info_t **out)
 {
     s2dict_t *tab;
     s2ref_t *ent;
@@ -116,34 +116,39 @@ lalr_prod_t *find_direct_declaring_identifier(lalr_prod_t *dx)
     }
 }
 
-bool find_in_specifiers(lalr_prod_t *declspecs, const char *spec_keyword)
+bool find_in_specifiers_T(lalr_prod_t *declspecs, const char *spec_keyword, lalr_rule_t baserule, lalr_rule_t genrule, int recursion_term)
 {
+    assert( genrule == declspecs_genrule || genrule == type_qual_list_genrule );
+    assert( baserule == declspecs_base || baserule == type_qual_list_base );
+
     while( true )
     {
         lalr_rule_t rule = theRule(declspecs);
 
-        if( rule == declspecs_base )
+        lex_token_t *subj = declspecs->terms[0].terminal;
+        while( s2_is_prod(subj->pobj) )
+            subj = ((lalr_prod_t *)subj)->terms[0].terminal;
+
+        if( !s2_is_token(subj) )
         {
-            lex_token_t *subj = declspecs->
-                terms[0].production[0].
-                terms[0].terminal;
-
-            if( !s2_is_token(subj) )
-            {
-                // not a keyword.
-                return false;
-            }
-
-            if( strcmp(s2data_weakmap(subj->str), spec_keyword) == 0 )
-                return true;
+            // not a keyword.
+            return false;
         }
 
-        else if( rule == declspecs_genrule )
+        if( strcmp(s2data_weakmap(subj->str), spec_keyword) == 0 )
+            return true;
+
+        if( rule == genrule )
         {
-            declspecs = declspecs->terms[1].production;
+            declspecs = declspecs->terms[recursion_term].production;
             continue;
         }
     }
+}
+
+bool find_in_specifiers(lalr_prod_t *declspecs, const char *spec_keyword)
+{
+    return find_in_specifiers_T(declspecs, spec_keyword, declspecs_base, declspecs_genrule, 1);
 }
 
 int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ctx_tu)
@@ -164,13 +169,13 @@ int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ct
 
     s2list_seek(sd, 0, S2_LIST_SEEK_SET);
     s2list_get_T(s2dict_t)(sd, &tab);
-
     assert( tab );
 
     declarators = declaration->terms[skipattrs + 1].production;
     while( declarators )
     {
-        dcc_decl_info_t *di = calloc(1, sizeof *di);
+        // parenthesised `calloc` because the corresponding free is not intercepted.
+        dcc_vardecl_info_t *di = (calloc)(1, sizeof *di);
 
         assert( di );
         di->declspecs = declaration->terms[skipattrs + 0].production;
@@ -185,11 +190,6 @@ int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ct
             di->ident = di->declarator->
                 terms[0].production->
                 terms[0].terminal;
-
-            di->is_volatile = find_in_specifiers(
-                declaration->terms[skipattrs + 0].production, "volatile");
-
-            di->is_external_decl = s2list_len(sd) == 1;
 
             subret = s2dict_get_T(s2ref_t)(tab, di->ident->str, &ent);
             assert( subret != s2_access_error );
@@ -226,11 +226,6 @@ int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ct
                 terms[0].production->
                 terms[0].terminal;
 
-            di->is_volatile = find_in_specifiers(
-                declaration->terms[skipattrs + 0].production, "volatile");
-
-            di->is_external_decl = s2list_len(sd) == 1;
-
             ent = s2ref_create(di, free);
             assert( ent );
             return s2dict_set(tab, di->ident->str, ent->pobj, s2_setter_gave);
@@ -238,4 +233,58 @@ int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ct
     }
 
     assert( 0 );
+}
+
+size_t Ztable_GlobalMonotoneRetrieve(ztable_t *restrict Z)
+{
+    ztable_entry_t *entp ;
+
+    if( !Z->entries )
+    {
+        Z->entries = s2data_create(sizeof(ztable_entry_t));
+        assert( Z->entries );
+    }
+
+    entp = s2data_weakmap(Z->entries);
+    return entp->monotone;
+}
+
+size_t Ztable_GlobalMonotoneIncrement(ztable_t *restrict Z)
+{
+    ztable_entry_t *entp ;
+
+    if( !Z->entries )
+    {
+        Z->entries = s2data_create(sizeof(ztable_entry_t));
+        assert( Z->entries );
+    }
+
+    entp = s2data_weakmap(Z->entries);
+    return ++entp->monotone;
+}
+
+ztable_entry_t *Ztable_EnsureEntry(ztable_t *restrict Z, cookie_t key)
+{
+    ztable_entry_t *entp;
+    intptr_t nextp, *entind;
+    int subret;
+
+    if( !Z->entries )
+    {
+        Z->entries = s2data_create(sizeof(ztable_entry_t));
+        assert( Z->entries );
+    }
+
+    nextp = s2data_len(Z->entries) / sizeof(ztable_entry_t);
+    entind = CookieTable_pEntry(&Z->ct, &key);
+
+    if( !*entind )
+    {
+        *entind = nextp ++;
+        subret = s2data_trunc(Z->entries, nextp * sizeof(ztable_entry_t));
+        assert( subret == 0 );
+    }
+
+    entp = s2data_weakmap(Z->entries);
+    return entp + *entind;
 }

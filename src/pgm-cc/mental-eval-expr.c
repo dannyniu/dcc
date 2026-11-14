@@ -1,6 +1,7 @@
 /* DannyNiu/NJF, 2026-08-14. Public Domain. */
 
-// This file implements the META functions that generates MINI instructions.
+// This file implements the META functions that
+// generates MINI instructions by evaluating expressions.
 
 #include "mental-comp.h"
 
@@ -31,9 +32,7 @@ mInstr_t *MetaInstrIMM(lex_token_t *vtoken, dccOmega_t *omega, cpptu_t *ctx_tu)
     char *lit = s2data_weakmap(vtoken->str);
 
     mInstr_t *ret = mInstrCreate();
-    s2data_t *payload = s2data_create(sizeof(accum) + sizeof(short));
-
-    siphash_t hctx;
+    s2data_t *payload = s2data_create(sizeof(uint64_t) + sizeof(short));
 
     int radix = 0, d;
     long sz;
@@ -42,26 +41,26 @@ mInstr_t *MetaInstrIMM(lex_token_t *vtoken, dccOmega_t *omega, cpptu_t *ctx_tu)
     if( vtoken->completion == langlex_declit )
         radix = 10;
 
-    if( vtoken->completion == langlex_octlit )
+    else if( vtoken->completion == langlex_octlit )
     {
         if( lit[1] == 'o' || lit[1] == 'O' )
             lit += 2;
         radix = 8;
     }
 
-    if( vtoken->completion == langlex_hexlit )
+    else if( vtoken->completion == langlex_hexlit )
     {
         lit += 2;
         radix = 16;
     }
 
-    if( vtoken->completion == langlex_binlit )
+    else if( vtoken->completion == langlex_binlit )
     {
         lit += 2;
         radix = 2;
     }
 
-    // TODO 2026-08-14: floating point literals.
+    else TODO( 2026-08-14: floating point literals.);
 
     while( *lit )
     {
@@ -114,18 +113,19 @@ mInstr_t *MetaInstrIMM(lex_token_t *vtoken, dccOmega_t *omega, cpptu_t *ctx_tu)
     }
 
     lit = s2data_weakmap(payload);
-    memcpy(lit, ax, sizeof(accum));
-    *(short *)(lit + sizeof(accum)) = d;
+    *(uint64_t *)lit = ax->v[0] | ((uint64_t)ax->v[1] << 32);
+    *(short *)(lit + sizeof(uint64_t)) = d;
 
-    SipHash_o128_Init(&hctx, zsalt, ZSALT_LEN);
-    SipHash_c2_Update(&hctx, lit, s2data_len(payload));
-    SipHash_c2d4o128_Final(&hctx, ret->cookie.cookie_bits, 15);
+    ret->cookie = (cookie_t){};
+    memcpy(&ret->cookie, lit, sizeof(uint64_t) + sizeof(short));
     ret->cookie.cookie_type = cookie_type_constlit;
+    ret->cookie = RiceFry_MPad(ret->cookie);
 
     ret->payload = payload->pobj;
     ret->opcode = mIMM;
     ret->type = d;
     ret->registerLoadable = true;
+    ret->compconst = true;
     return ret;
 }
 
@@ -194,25 +194,68 @@ static short ImplicitPromote(short typ, bool char_is_signed)
     return typ;
 }
 
-mInstr_t *MetaInstrCVT(short desttype, short srctype, mInstr_t *operand)
+mInstr_t *MetaInstrCVT(short desttype, short srctype, mInstr_t *operand, dccOmega_t *omega)
 {
     mInstr_t *ret;
-    siphash_t hctx;
+    cookie_t tweak = {};
+    short *T = (short *)&tweak;
+    assert( sizeof(short) == sizeof(int16_t) );
 
     ret = mInstrCreate();
+    assert( ret );
 
     ret->op = operand;
-    ret->opcode = mCVT;
+    T[0] = ret->opcode = mCVT;
 
-    ret->type = desttype;
-    ret->type1 = srctype;
+    T[1] = ret->type = desttype;
+    T[2] = ret->type1 = srctype;
 
-    SipHash_o128_Init(&hctx, zsalt, ZSALT_LEN);
-    SipHash_c2_Update(&hctx, &ret->opcode, sizeof(ret->opcode));
-    SipHash_c2_Update(&hctx, &ret->type, sizeof(ret->type));
-    SipHash_c2_Update(&hctx, &ret->type1, sizeof(ret->type1));
-    SipHash_c2_Update(&hctx, &operand->cookie, ZSALT_LEN);
-    SipHash_c2d4o128_Final(&hctx, &ret->cookie, ZSALT_LEN);
+    ret->cookie = RiceFry_Enciph(operand->cookie, tweak);
+
+    if( operand->compconst && desttype < mPointer && srctype < mPointer )
+    {
+        s2data_t *dstpayload = s2data_create(sizeof(uint64_t) + sizeof(short));
+        uint64_t *src = s2data_weakmap((s2data_t *)operand->payload);
+        uint64_t *dst = s2data_weakmap(dstpayload);
+        if( omega->types_descs[ srctype ]->size >=
+            omega->types_descs[ desttype ]->size )
+        {
+            // Word-shrink in this case.
+            // We're Done.
+            s2data_puts(dstpayload, s2data_weakmap(
+                            (s2data_t *)operand->payload),
+                        s2data_len(dstpayload));
+        }
+        else if( srctype % 2 == miInt % 2 && desttype % 2 == muInt % 2 )
+        {
+            // Parity of `srctype` says signed, where as `dsttype` says unsigned.
+            // Sign-Extend.
+            switch( omega->types_descs[ srctype ]->size ) {
+            case 1: *dst = (int8_t)*src; break;
+            case 2: *dst = (int16_t)*src; break;
+            case 4: *dst = (int32_t)*src; break;
+            case 8: *dst = (int64_t)*src; break;
+            default: TODO( Not implemented yet. 2026-10-15 ); break; }
+        }
+        else
+        {
+            // Source type is converted to dest value-preserved.
+            // Zero-Extend.
+            switch( omega->types_descs[ srctype ]->size ) {
+            case 1: *dst = (uint8_t)*src; break;
+            case 2: *dst = (uint16_t)*src; break;
+            case 4: *dst = (uint32_t)*src; break;
+            case 8: *dst = (uint64_t)*src; break;
+            default: TODO( Not implemented yet. 2026-10-15 ); break; }
+        }
+        *(short *)((char *)dst + sizeof(uint64_t)) = desttype;
+        ret->compconst = true;
+        ret->payload = dstpayload->pobj;
+    }
+    else if( desttype >= mPointer || srctype >= mPointer )
+    {
+        TODO( Implement Me! 2026-10-14. );
+    }
 
     return ret;
 }
@@ -222,10 +265,6 @@ mInstr_t *MetaInstrArithOp(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu
     mInstr_t *ret;
     mInstr_t *op1, *op2;
     short ty1, ty2, ta, tb, tr;
-    int i;
-
-    siphash_t hctx;
-    uint8_t saved_bits[ZSALT_LEN];
 
     ret = mInstrCreate();
 
@@ -261,41 +300,43 @@ mInstr_t *MetaInstrArithOp(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu
 
     if( tr != ty1 )
     {
-        op1 = MetaInstrCVT(tr, ty1, op1);
+        op1 = MetaInstrCVT(tr, ty1, op1, omega);
         op1->pre = ret->pre;
         ret->pre = op1;
     }
     if( tr != ty2 )
     {
-        op2 = MetaInstrCVT(tr, ty2, op2);
+        op2 = MetaInstrCVT(tr, ty2, op2, omega);
         op2->pre = ret->pre;
         ret->pre = op2;
     }
 
-    SipHash_o128_Init(&hctx, zsalt, ZSALT_LEN);
-    SipHash_c2_Update(&hctx, &opcode, sizeof(opcode));
-    SipHash_c2_Update(&hctx, &op1->cookie, ZSALT_LEN);
-    SipHash_c2_Update(&hctx, &op2->cookie, ZSALT_LEN);
-    SipHash_c2d4o128_Final(&hctx, &ret->cookie, ZSALT_LEN);
-
-    if( is_commutative )
+    if( op1->compconst && op2->compconst && tr < mPointer )
     {
-        SipHash_o128_Init(&hctx, zsalt, ZSALT_LEN);
-        SipHash_c2_Update(&hctx, &opcode, sizeof(opcode));
-        SipHash_c2_Update(&hctx, &op2->cookie, ZSALT_LEN);
-        SipHash_c2_Update(&hctx, &op1->cookie, ZSALT_LEN);
-        SipHash_c2d4o128_Final(&hctx, saved_bits, ZSALT_LEN);
+        s2data_t *dstpayload = s2data_create(sizeof(uint64_t) + sizeof(short));
+        void *sum = s2data_weakmap(dstpayload);
+        void *ax = s2data_weakmap((s2data_t *)op1->payload);
+        void *bx = s2data_weakmap((s2data_t *)op2->payload);
 
-        for(i=0; i<ZSALT_LEN; i++)
-            saved_bits[i] ^= ((uint8_t *)&ret->cookie)[i];
+#define OPTG(op, s)                                                     \
+        switch( omega->types_descs[ tr ]->size ) {                      \
+        case 1: *(s##64_t *)sum = *(s##8_t *)ax op *(s##8_t *)bx; break; \
+        case 2: *(s##64_t *)sum = *(s##16_t *)ax op *(s##16_t *)bx; break; \
+        case 4: *(s##64_t *)sum = *(s##32_t *)ax op *(s##32_t *)bx; break; \
+        case 8: *(s##64_t *)sum = *(s##64_t *)ax op *(s##64_t *)bx; break; \
+        default: TODO( Not implemented yet. 2026-10-15 ); break; }
 
-        SipHash_o128_Init(&hctx, zsalt, ZSALT_LEN);
-        SipHash_c2_Update(&hctx, &opcode, sizeof(opcode));
-        SipHash_c2_Update(&hctx, saved_bits, ZSALT_LEN);
-        SipHash_c2d4o128_Final(&hctx, &ret->cookie, ZSALT_LEN);
+        if( opcode == mADD ) { OPTG(+, int) }
+        else if( opcode == mSUB ) { OPTG(-, int) }
+        else if( opcode == mMUL ) { OPTG(*, int) }
+        else if( opcode == mDIV ) { if( tr % 2 == miInt % 2 ) { OPTG(/, int) } else { OPTG(/, uint) } }
+        else if( opcode == mREM ) { if( tr % 2 == miInt % 2 ) { OPTG(%, int) } else { OPTG(%, uint) } }
+
+        ret->compconst = true;
+        ret->payload = dstpayload->pobj;
     }
 
-    ret->cookie.cookie_type = cookie_type_hashed;
+    ret->cookie = RiceFry_BinOp(op1->cookie, op2->cookie, opcode, is_commutative);
 
     ret->op = op1;
     ret->op1 = op2;
@@ -303,6 +344,7 @@ mInstr_t *MetaInstrArithOp(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu
     ret->opcode = opcode;
     ret->type = tr;
     ret->registerLoadable = true;
+    ret->compconst = op1->compconst && op2->compconst;
     return ret;
 }
 

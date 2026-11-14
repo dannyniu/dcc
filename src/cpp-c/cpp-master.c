@@ -824,10 +824,10 @@ static bool find_typedef_name(lalr_prod_t *prod, lex_token_t *ident)
         }
 
         if( theRule == array_declarator_classic ||
-                 theRule == array_declarator_static ||
-                 theRule == array_declarator_qual ||
-                 theRule == array_declarator_asterisk ||
-                 theRule == function_declarator_funcdecl )
+            theRule == array_declarator_static ||
+            theRule == array_declarator_qual ||
+            theRule == array_declarator_asterisk ||
+            theRule == function_declarator_funcdecl )
         {
             prod = prod->terms[0].production;
             continue;
@@ -857,7 +857,7 @@ lex_token_t *cppMainProgramCoroutine(cpptu_t *ctx_tu)
         lalr_term_t *te = ps->top;
 
         while( te && !s2_is_prod(te->production) ) te = te->dn;
-            
+
         while( te )
         {
             if( te && find_typedef_name(te->production, ret) )

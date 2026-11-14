@@ -15,19 +15,15 @@
 
 #define OpTerm(n) (void)n; break; case n:;
 
-#define X(prodrule, deps, children,                                     \
-          phase1, actions1,                                             \
-          phase2, actions2,                                             \
-          phase3, actions3,                                             \
-          phase4, actions4, ...)                                        \
-    void foo##prodrule(                                                 \
-        lalr_prod_t *node, dccMeta_t *ctx,                              \
-        ptrdiff_t *operand_index){                                      \
-        assert( prodrule );                                             \
-        #deps; switch( *operand_index ){ default: ErrChk children };    \
-        #phase1; { ErrChk actions1; }                                   \
-        #phase2; { ErrChk actions2; }                                   \
-        #phase3; { ErrChk actions3; }                                   \
-        #phase4; { ErrChk actions4; } }
+#define X(prodrule, decls, declsbody,                   \
+          actions1, actions1body,                       \
+          actions2, actions2body, ...)                  \
+    void foo##prodrule(                                 \
+        lalr_prod_t *node, dccMeta_t *ctx,              \
+        ptrdiff_t *operand_index){                      \
+        ErrChk declsbody; #decls; assert( prodrule );   \
+        switch( *operand_index ){ default:              \
+                #actions1; { ErrChk actions1body; }     \
+                #actions2; { ErrChk actions2body; } } }
 
 #endif // SemaX

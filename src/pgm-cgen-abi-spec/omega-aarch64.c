@@ -2,31 +2,33 @@
 
 #include "omega-supported.h"
 
-omega_type_desc_t aarch64_types_desc_defs[] =
+static omega_type_desc_t aarch64_types_desc_defs[] =
 {
-    [mVoid]   = { .desc_size = sizeof(omega_type_desc_t) },
-    [mChar]   = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
-    [miChar]  = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
-    [muChar]  = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
-    [miShort] = { .desc_size = sizeof(omega_type_desc_t), .size = 2, .align = 2 },
-    [muShort] = { .desc_size = sizeof(omega_type_desc_t), .size = 2, .align = 2 },
-    [miInt]   = { .desc_size = sizeof(omega_type_desc_t), .size = 4, .align = 4 },
-    [muInt]   = { .desc_size = sizeof(omega_type_desc_t), .size = 4, .align = 4 },
-    [miLong]  = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
-    [muLong]  = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
-    [miLlong] = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
-    [muLlong] = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [mVoid]     = { .desc_size = sizeof(omega_type_desc_t) },
+    [mNullPtrT] = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [mBool]     = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
+    [mChar]     = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
+    [miChar]    = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
+    [muChar]    = { .desc_size = sizeof(omega_type_desc_t), .size = 1, .align = 1 },
+    [miShort]   = { .desc_size = sizeof(omega_type_desc_t), .size = 2, .align = 2 },
+    [muShort]   = { .desc_size = sizeof(omega_type_desc_t), .size = 2, .align = 2 },
+    [miInt]     = { .desc_size = sizeof(omega_type_desc_t), .size = 4, .align = 4 },
+    [muInt]     = { .desc_size = sizeof(omega_type_desc_t), .size = 4, .align = 4 },
+    [miLong]    = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [muLong]    = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [miLlong]   = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [muLlong]   = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
 
-    [mPointer] = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [mPointer]  = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
 
-    [mfFloat] = { .desc_size = sizeof(omega_type_desc_t), .size = 4, .align = 4 },
-    [mfDouble] = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
+    [mfFloat]   = { .desc_size = sizeof(omega_type_desc_t), .size = 4, .align = 4 },
+    [mfDouble]  = { .desc_size = sizeof(omega_type_desc_t), .size = 8, .align = 8 },
     [mfLdouble] = { .desc_size = sizeof(omega_type_desc_t), .size = 16, .align = 16 },
 
     {}
 };
 
-omega_type_desc_t *aarch64_type_desc[] =
+static omega_type_desc_t *aarch64_type_desc[] =
 {
     aarch64_types_desc_defs + 0,
     aarch64_types_desc_defs + 1,
@@ -44,6 +46,8 @@ omega_type_desc_t *aarch64_type_desc[] =
     aarch64_types_desc_defs + 13,
     aarch64_types_desc_defs + 14,
     aarch64_types_desc_defs + 15,
+    aarch64_types_desc_defs + 16,
+    aarch64_types_desc_defs + 17,
     NULL,
 };
 
@@ -59,7 +63,7 @@ struct aarch64_register_allocator {
     register_file_entry_t SIMD[SIMD_CNT];
 };
 
-regid_t aarch64_cookie2regid(
+static regid_t aarch64_cookie2regid(
     aarch64_register_allocator_t *ctx, mInstr_t *dish)
 {
     if( dish->type == mVoid )
@@ -93,7 +97,7 @@ regid_t aarch64_cookie2regid(
     return 0;
 }
 
-cookie_t aarch64_getregcookie(
+static cookie_t aarch64_getregcookie(
     aarch64_register_allocator_t *ctx, regid_t regid)
 {
     regid &= 0xffff;
@@ -105,7 +109,7 @@ cookie_t aarch64_getregcookie(
     return ctx->GPR[regid].value_current;
 }
 
-int aarch64_setregcookie(
+static int aarch64_setregcookie(
     aarch64_register_allocator_t *ctx, regid_t regid, mInstr_t *dish)
 {
     regid &= 0xffff;
@@ -122,7 +126,7 @@ int aarch64_setregcookie(
     return s2_access_success;
 }
 
-void aarch64_markregister(
+static void aarch64_markregister(
     aarch64_register_allocator_t *ctx, regid_t regid)
 {
     regid &= 0xffff;
@@ -135,7 +139,7 @@ void aarch64_markregister(
     else ctx->GPR[regid].mark = 1;
 }
 
-regid_t aarch64_getavailable(
+static regid_t aarch64_getavailable(
     aarch64_register_allocator_t *ctx, mInstr_t *dish)
 {
     if( dish->type == mVoid )
@@ -169,7 +173,7 @@ regid_t aarch64_getavailable(
     return 0;
 }
 
-void aarch64_clearallmarks(
+static void aarch64_clearallmarks(
     aarch64_register_allocator_t *ctx, omega_regset_t regset)
 {
     int ri;
@@ -189,7 +193,7 @@ void aarch64_clearallmarks(
             ctx->SIMD[ri].mark = 0;
 }
 
-void aarch64_initregalloc(
+static void aarch64_initregalloc(
     aarch64_register_allocator_t *ctx, omega_regset_t regset)
 {
     int ri;
@@ -220,16 +224,88 @@ void aarch64_initregalloc(
     ctx->base.invalidate = NULL; // 2026-10-07 TODO: Implement it!
 }
 
-aarch64_register_allocator_t *aarch64_regalloc_create()
+static aarch64_register_allocator_t *aarch64_regalloc_create()
 {
     aarch64_register_allocator_t *ret = calloc(1, sizeof(aarch64_register_allocator_t));
     aarch64_initregalloc(ret, 0);
     return ret;
 }
 
+static void aarch64_aggregate_type_mapreduce_func(
+    dcc_tydecl_info_t *mdl,
+    dcc_tydecl_info_t *md,
+    dcc_tydecl_info_t *nt)
+{
+    if( !mdl && !md && nt )
+    {
+        nt->machine_specific1 =
+            ((nt->type <= mPointer || nt->type >= mfLdouble) ?
+             0 : // Integer types don't spontaneously form HVA.
+             nt->type * 65536  +
+             nt->size / aarch64_type_desc[ nt->type ]->size );
+
+        if( nt->machine_specific1 % 65536 > 4 )
+            // AAPCS64 says HFA has at most 4 uniquely addressable units.
+            nt->machine_specific1 = 0;
+    }
+    else if( mdl && md && nt && mdl->machine_specific1 )
+    {
+        short t1 = mdl->machine_specific1 / 65536, t2 = md->machine_specific1 / 65536;
+        // The counting from the previous clause is one-based,
+        // the total number of uniquely addressable member
+        // must be less than or equal to 4.
+
+        nt->machine_specific1 = t1 != t2 ?
+            0 : // type isn't homogeneous.
+            (int64_t)t1 * 65536 +
+
+            // Catering to the case of nested aggregates,
+            // use the size of the element type, rather than `size_ofbase`.
+            // Because of being called after `TydeclMembersInfoAggregate`,
+            // `nt` will be the sum (for struct) or max (for union)
+            // of `mdl` adn `md` by then, so its size can be used directly.
+            nt->size / aarch64_type_desc[ t1 ]->size;
+
+        if( nt->machine_specific1 % 65536 > 4 )
+            // AAPCS64 says HFA has at most 4 uniquely addressable units.
+            nt->machine_specific1 = 0;
+    }
+    else
+        ; // do nothing (2026-10-24: for now).
+}
+
+typedef struct aarch64_func_args_placer aarch64_func_args_placer_t;
+struct aarch64_func_args_placer {
+    omega_func_args_placer_t base;
+
+    lalr_prod_t *specifier;
+    lalr_prod_t *declarator;
+
+    regid_t NGRN;
+    regid_t NSRN;
+    regid_t NPRN; // 2026-10-23: currently unsupported.
+    regid_t NSAA;
+};
+
+static int aarch64_supply_prototype(
+    aarch64_func_args_placer_t *ctx,
+    lalr_prod_t *specifier,
+    lalr_prod_t *declarator)
+{
+    if( ctx->specifier ) s2obj_release(ctx->specifier->pobj);
+    if( ctx->declarator ) s2obj_release(ctx->declarator->pobj);
+    ctx->specifier = specifier;
+    ctx->declarator = declarator;
+    if( ctx->specifier ) s2obj_retain(ctx->specifier->pobj);
+    if( ctx->declarator ) s2obj_retain(ctx->declarator->pobj);
+    return 0;
+}
+
+
 dccOmega_t OmegaAArch64 = {
     .char_is_signed = false,
     .stack_align = 16,
     .types_descs = aarch64_type_desc,
+    .aggregate_type_mapreduce = aarch64_aggregate_type_mapreduce_func,
     .create_register_allocator_ctx = (create_register_allocator_ctx_func)aarch64_regalloc_create,
 };

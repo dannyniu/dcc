@@ -17,6 +17,8 @@ typedef struct {
     uint8_t cookie_type;
 } cookie_t;
 
+static const cookie_t NulCookie = {};
+
 cookie_t CookieXor(cookie_t a, cookie_t b);
 
 // See "plan-2026-08-01.md" (or later document(s)).
@@ -26,7 +28,22 @@ enum {
     cookie_type_invalid = 0,
 
     // deterministically hashed from operands - i.e. branch nodes.
-    cookie_type_hashed,
+    //
+    // 2026-10-23 Note on this:
+    // A set of pseudo-random permutations are being devised,
+    // with the intent that they be more capable at identifying the
+    // values in registers - bulk of the optimizations that're
+    // right now viable, revolves around elimination of redundant
+    // loads, stores, and computations.
+    //- cookie_type_hashed, <-- was known by this name.
+    // A (pseudo-)cookie of this type has its leading bytes written an
+    // integer of the rank `short` , with the value of one of the opcodes
+    // from the "c-misc/mini.h" header.
+    cookie_type_hash_tweak,
+
+    // 2026-10-23 TODO:
+    // The rules of hashing of the rest of these cookie types
+    // are to be specified/changed.
 
     // hashed from constant literal sources - i.e. leaf nodes.
     cookie_type_constlit,
@@ -67,5 +84,15 @@ void CookieTable_Destroy(CookieTable *tab);
 // Returns the memory location that keeps the stat of the cookie.
 // This location may be moved on subsequent calls, but its value will be preserevd.
 intptr_t *CookieTable_pEntry(CookieTable *root, const void *cookie);
+
+// 2026-10-19:
+// Everything below are of whimsical utility.
+
+uint32_t RiceFry(uint32_t u, uint32_t v, uint32_t w, uint32_t c);
+cookie_t RiceFry_MPad(cookie_t x);
+cookie_t RiceFry_Enciph(cookie_t x, cookie_t tweak);
+cookie_t RiceFry_Deciph(cookie_t x, cookie_t tweak);
+cookie_t RiceFry_BinOp(cookie_t a, cookie_t b, short opcode, bool is_commutative);
+cookie_t RiceFry_BinOpUndo(cookie_t a, cookie_t b, short opcode, bool is_commutative);
 
 #endif // c_misc_cookie_table_h

@@ -388,12 +388,15 @@ start_continue_process_1node:
         nxt->opcode = mNOP;
         nxt->dest_actual = nxt->dest_compute = regid;
 
-        if( nxt->payload ) s2obj_release(nxt->payload);
         if( nxt->pre ) s2obj_release(nxt->pre->pobj);
         if( nxt->post ) s2obj_release(nxt->post->pobj);
-
-        nxt->payload = NULL;
         nxt->pre = nxt->post = NULL;
+
+        if( !nxt->compconst )
+        {
+            if( nxt->payload ) s2obj_release(nxt->payload);
+            nxt->payload = NULL;
+        }
     }
 
     // </recomp-elimin>

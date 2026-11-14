@@ -5,10 +5,13 @@ ${src_common_cpp}
 c-misc/cookie-table.c
 c-misc/vlong.c
 c-misc/mini.c
+c-misc/omega.c
 c-semantics-xhale.c
-mental-eval.c
+mental-eval-decl.c
+mental-eval-expr.c
 mental-sematrav.c
 mini-gen.c
+stack-parts.c
 pgm-cgen-abi-spec/omega-aarch64.c
 "
 

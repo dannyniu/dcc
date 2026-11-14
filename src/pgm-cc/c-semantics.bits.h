@@ -11,3 +11,4 @@
 
 #include "c-semantics-expr.bits.h"
 #include "c-semantics-decl.bits.h"
+#include "c-semantics-extdefs.bits.h"
