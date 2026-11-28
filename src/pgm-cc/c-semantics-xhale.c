@@ -19,19 +19,20 @@ void BinaryOperation_Exhalation(
     lalr_prod_t *node, dccMeta_t *ctx,
     ptrdiff_t *operand_index)
 {
+    TypeAttributedValue_t **nt = (TypeAttributedValue_t **)&node->value;
     switch( *operand_index )
     {
     default:
-        OpEval(0) OpEval(2) *operand_index = -1;
+        OpEval(0); OpEval(2);
 
         // emitting the instruction.
         //
         // 2026-08-30:
         // For binary arithmetic instructions, the pre-sequence
         // may convert the type of the operands.
-        MiniInstr_PushPre((mInstr_t *)node->value, ctx);
+        MiniInstr_PushPre(nt[0]->labor, ctx);
 
-        break;
+        *operand_index = -1;
     }
 }
 
@@ -39,7 +40,7 @@ void TerminalLeaf_Exhalation(
     lalr_prod_t *node, dccMeta_t *ctx,
     ptrdiff_t *operand_index)
 {
-    MiniInstr_PushPre((mInstr_t *)node->value, ctx);
+    MiniInstr_PushPre(((TypeAttributedValue_t *)node->value)->labor, ctx);
     *operand_index = -1;
 }
 

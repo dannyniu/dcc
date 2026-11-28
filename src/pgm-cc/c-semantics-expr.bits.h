@@ -6,97 +6,200 @@
 
 X( addexpr_add,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       OpTerm(0) OpTerm(2)
-       *dish = MetaInstrADD(node, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroAddExpr(node, ctx);
+       ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( addexpr_subtract,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       OpTerm(0) OpTerm(2)
-       *dish = MetaInstrSUB(node, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroSubExpr(node, ctx);
+       ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( mulexpr_multiply,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       OpTerm(0) OpTerm(2)
-       *dish = MetaInstrMUL(node, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroMulExpr(node, ctx);
+       ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( mulexpr_divide,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       OpTerm(0) OpTerm(2)
-       *dish = MetaInstrDIV(node, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroDivExpr(node, ctx);
+       ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
 
 X( mulexpr_remainder,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       OpTerm(0) OpTerm(2)
-       *dish = MetaInstrREM(node, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroRemExpr(node, ctx);
+       ),
 
    Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
     )
+
+X( shiftexpr_lshift,
+
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
+   ProbeActions, (
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroLShift(node, ctx);
+       ),
+
+   Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
+    )
+
+X( shiftexpr_rshift,
+
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
+   ProbeActions, (
+       OpTerm(0); OpTerm(2); TODO( 2026-11-16. );
+       *dish = MetaMacroLShift(node, ctx);
+       ),
+
+   Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
+    )
+
+X( bitand_bitand,
+
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
+   ProbeActions, (
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroBitAnd(node, ctx);
+       ),
+
+   Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
+    )
+
+X( bitxor_bitxor,
+
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
+   ProbeActions, (
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroXOR(node, ctx);
+       ),
+
+   Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
+    )
+
+X( bitor_bitor,
+
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
+   ProbeActions, (
+       OpTerm(0); OpTerm(2);
+       *dish = MetaMacroBitOr(node, ctx);
+       ),
+
+   Exhalation, (BinaryOperation_Exhalation(node, ctx, operand_index)),
+    )
+
 
 // Integer Literals (Work-In-Progress 2026-10-16).
 
 X( const_binlit,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       *dish = MetaMacroIMM_NumLitFE(node->terms[0].terminal, ctx);
+       ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
 
 X( const_octlit,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       *dish = MetaMacroIMM_NumLitFE(node->terms[0].terminal, ctx);
+       ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
 
 X( const_declit,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       *dish = MetaMacroIMM_NumLitFE(node->terms[0].terminal, ctx);
+       ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
 
 X( const_hexlit,
 
-   VarDecls, (mInstr_t **dish = (mInstr_t **)&node->value;),
+   VarDecls, (
+       TypeAttributedValue_t **dish = (TypeAttributedValue_t **)&node->value;
+       ),
+
    ProbeActions, (
-       *dish = MetaInstrIMM(node->terms[0].terminal, ctx->abi_oracle, ctx->ctx_tu);
-       if( ++ *CookieTable_pEntry(&ctx->consumer_stats, &dish[0]->cookie) > 1 ) dish[0]->reuseCandidate = true; ),
+       *dish = MetaMacroIMM_NumLitFE(node->terms[0].terminal, ctx);
+       ),
 
    Exhalation, (TerminalLeaf_Exhalation(node, ctx, operand_index)),
     )
+
+
+/* Local Variables: */
+/* c-macro-names-with-semicolon: ("X") */
+/* End: */

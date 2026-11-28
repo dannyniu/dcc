@@ -10,8 +10,8 @@ testfunc()
     echo parsing starts.
     #export LLVM_PROFILE_FILE="$HOME/deleteme.instrprof"
     #lldb \
+        $exec ../tests/cc-text-scalar-types/001-expr-ret.c
         #leaks -atExit -- \
-              $exec ../tests/cc-text-scalar-types/001-expr-ret.c
 }
 
 cd "$(dirname "$0")"

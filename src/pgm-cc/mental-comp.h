@@ -13,15 +13,9 @@
 // For error reporting.
 #include "../cpp-c/cpp-c.h"
 
+static bool eprint_enable = false;
 #undef eprintf
-#define eprintf(...) fprintf(stderr, __VA_ARGS__)
-
-mInstr_t *MetaInstrIMM(lex_token_t *vtoken, dccOmega_t *omega, cpptu_t *ctx_tu);
-mInstr_t *MetaInstrADD(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu);
-mInstr_t *MetaInstrSUB(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu);
-mInstr_t *MetaInstrMUL(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu);
-mInstr_t *MetaInstrDIV(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu);
-mInstr_t *MetaInstrREM(lalr_prod_t *prod, dccOmega_t *omega, cpptu_t *ctx_tu);
+#define eprintf(...) (eprint_enable && fprintf(stderr, __VA_ARGS__))
 
 typedef struct {
     DEPRECATED CookieTable consumer_stats;
@@ -31,6 +25,15 @@ typedef struct {
     s2list_t *scopes_recycled;
     dccOmega_t *abi_oracle;
     cpptu_t *ctx_tu;
+
+    uint64_t nonce;
+
+    enum {
+        abi_data_model_invalid = 0,
+        abi_data_model_LP64,
+        abi_data_model_LLP64,
+        abi_data_model_ILP32,
+    } data_model;
 
     // Stack space size for local declarations.
     // Negative for amd64 and arm64, and perhaps many other "mainstream" architectures.
@@ -108,6 +111,8 @@ typedef struct {
     // The computation(s) performed by the machine.
     mInstr_t *labor;
 
+    // Present in the parsed AST - Unowned, unretained.
+    //
     // 2026-11-05:
     // `NULL` in both fields means the value's type is a computed type,
     // not the type of any declaration in the AST (think arithmetic
@@ -119,19 +124,64 @@ typedef struct {
     // of an operation, because the pointer's typing information still
     // participates in address calculation.
     //
-    // Present in the parsed AST - Unowned, unretained.
+    //
+    // 2026-11-15:
+    // **Rule(s)**:
+    // - Unlike with `dcc_vardecl_info_t`, the `declarator` here is the
+    //   declaration modifier (if any). This is for consistency with
+    //   abstract declarators.
+    //
+    // **Note**:
+    // All information of `declspecs` in a declaration can actually be
+    // derived from `declarator` by traversing the AST. The retention
+    // of the `declspecs` field is due to the potential absence
+    // of the `declarator` field for syntax reasons.
+    //
+    // **Practical Note**:
+    // For leaf nodes (especially value identifiers), these are obtained
+    // from `ScopedDecls_Lookup` followed by 1 `ResolveTowardsSpecifiers`.
+    //
     lalr_prod_t *declspecs, *declarator;
 } TypeAttributedValue_t;
 
-void TydeclMembersInfoAggregate(
+TypeAttributedValue_t *TypeAttrVal_Create();
+
+void TydeclMemberOffsetAdvance(
+    dcc_tydecl_info_t *ax,
+    dcc_tydecl_info_t *nt);
+
+DEPRECATED void TydeclMembersInfoAggregate(
     dccMeta_t *ctx,
     dcc_tydecl_info_t const *restrict mdl,
     dcc_tydecl_info_t *md,
     dcc_tydecl_info_t *nt);
 
 void SetFlagsetBitsFromKeywords(lalr_prod_t *node, int32_t TYPE_SPEC_bit, dccMeta_t *ctx);
-void MergeTypeSpecifications(lalr_prod_t *node, dcc_tydecl_info_t *first, dcc_tydecl_info_t *second);
-void DecideTypeSpecification(lalr_prod_t *node, dcc_tydecl_info_t **nt, dccMeta_t *ctx);
+void SetQualBitsFromKeywords(lalr_prod_t *node, int32_t TYPE_QUAL_bit, dccMeta_t *ctx);
+
+extern cookie_t PointerPermutingTweak, TydeclPermutingTweak;
+
+// Merges and decides both type specifiers and qualifiers.
+void MergeTypeSpecifications(lalr_prod_t *node, dcc_tydecl_info_t *first, dcc_tydecl_info_t *second),
+    DecideTypeSpecification(lalr_prod_t *node, dcc_tydecl_info_t **nt, dccMeta_t *ctx);
+
+// 2026-11-21:
+// Factory function for array-declarator 'spider' functions.
+// Values for `where_resume` - also returned as `wants_next` indication:
+// - 0: start,
+// - 1: element count expression,
+// - 2: direct-declarator,
+// - 3: done.
+// - 4: detour to qualifiers, added 2026-11-28.
+int ArrayDeclaratorUngoliant(lalr_prod_t *node, dccMeta_t *ctx, int where_resume, ptrdiff_t ind_cntexpr, ptrdiff_t ind_qualspecs);
+
+// 2026-11-22:
+// Spider factory for declarators that were degenerate cases or unary groupings.
+// Values for `where_resume` - also returned as `wants_next` indication:
+// - 0: start,
+// - 1: direct descendant,
+// - 2: done.
+int ParenDeclaratorUngoliant(lalr_prod_t *node, dccMeta_t *ctx, int where_resume, ptrdiff_t ind_dd);
 
 // Added 2026-11-06.
 // These two are mostly for working with chain of pointers,
@@ -149,9 +199,18 @@ lalr_prod_t *Descend1AdjacentSemanticallySignificantDeclarator(lalr_prod_t *decl
 // Its name describes what it does, literally.
 lalr_prod_t *Ascend1AdjacentSemanticallySignificantDeclarator(lalr_prod_t *declarator);
 
+// Added 2026-11-15.
+// After resolution, the declaration-specifiers is placed
+// in `declspecs_out`, and the declarator is returned.
+// The returned declarator is intended for the `declarator` field
+// in `TypeAttributedValue_t` structures - see comments there for
+// usage requirements.
+lalr_prod_t *ResolveTypedefName(lalr_prod_t *TypeNameSpecifier, lalr_prod_t **declspecs_out, dccMeta_t *ctx);
+
 // Added 2026-11-08.
-// In addition to ascending declarators, it also resolves identifiers.
-lalr_prod_t *ResolveTowardsSpecifiers(lalr_prod_t *decl, dccMeta_t *ctx);
+// In addition to ascending declarators, it also
+// resolves identifiers by calling `ResolveTypedefName`.
+lalr_prod_t *ResolveTowardsSpecifiers(lalr_prod_t *decl, lalr_prod_t **declspecs_out, dccMeta_t *ctx);
 
 // This function is added 2026-11-06.
 //
@@ -167,10 +226,34 @@ bool QueryArrayElementForQualification(lalr_prod_t *declarator, const char *qkw)
 // is a declarator or an abstract-declarator.
 bool QueryDeclaratorForDirectQualification(lalr_prod_t *declarator, const char *qkw);
 
+bool QuerySpecifierForQualifier(lalr_prod_t *declspecs, const char *qkw);
+
 // 2026-11-05:
 // The 3 predicates below concerns the behavior of Z-table value lookup.
 bool Declarator_IsPointerRestrict(lalr_prod_t *declarator);
 bool Declarator_IsValueVolatile(lalr_prod_t *declarator);
 bool Declaration_IsAddressTaken(lalr_prod_t *declaration);
+
+// 2026-11-15:
+// Test for pointers, arrays, and functions types.
+bool TypeDecaysToPointer(lalr_prod_t *declspecs, lalr_prod_t *declarator, dccMeta_t *ctx);
+bool TypeIsIntegral(lalr_prod_t *declspecs, lalr_prod_t *declarator, dccMeta_t *ctx);
+
+
+// Mental 'Macros'.
+
+// Numeric Literal Front-End for Immediates.
+TypeAttributedValue_t *MetaMacroIMM_NumLitFE(lex_token_t *vtoken, dccMeta_t *meta);
+
+// Results have same domain as (both) operands.
+TypeAttributedValue_t *MetaMacroAddExpr(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroSubExpr(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroMulExpr(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroDivExpr(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroRemExpr(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroLShift(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroBitAnd(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroBitOr(lalr_prod_t *prod, dccMeta_t *meta);
+TypeAttributedValue_t *MetaMacroXOR(lalr_prod_t *prod, dccMeta_t *meta);
 
 #endif // dcc_mental_comp_h

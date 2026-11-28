@@ -58,7 +58,7 @@ X( funcdef_funcdef, // TODO 2026-11-08: tentative.
 X( decl_decl,
 
    VarDecls, (
-       dcc_tydecl_info_t **specs = (dcc_tydecl_info_t **)&node->terms[0].production->value;
+       dcc_tydecl_info_t const **specs = (dcc_tydecl_info_t const **)&node->terms[0].production->value;
        ),
 
    ProbeActions, (
@@ -76,7 +76,7 @@ X( decl_decl,
 X( decl_with_attr,
 
    VarDecls, (
-       dcc_tydecl_info_t **specs = (dcc_tydecl_info_t **)&node->terms[1].production->value;
+       dcc_tydecl_info_t const **specs = (dcc_tydecl_info_t const **)&node->terms[1].production->value;
        ),
 
    ProbeActions, (
@@ -91,11 +91,30 @@ X( decl_with_attr,
    Exhalation, (),
     )
 
+// 2026-11-16:
+// Identical to the **same** macro in "c-semantics-decl.bits.h",
+// unintentional differences here, if any, are errors.
+//
+// Propagates specifier information to declarator(s).
+#define nt_CopySpecifiers(specs)                                \
+    nt[0]->type = specs[0]->type;                               \
+    nt[0]->size_ofbase = specs[0]->size;                        \
+    nt[0]->align_ofbase = specs[0]->align;                      \
+    nt[0]->is_complete = specs[0]->is_complete;                 \
+    nt[0]->type_fingerprint = specs[0]->type_fingerprint;       \
+    nt[0]->machine_specific1 = specs[0]->machine_specific1;     \
+    nt[0]->machine_specific2 = specs[0]->machine_specific2;
+
 X( initdecls_genrule,
 
-   VarDecls, (),
+   VarDecls, (
+       dcc_tydecl_info_t const **specs = (dcc_tydecl_info_t const **)&node->parent->value;
+       dcc_tydecl_info_t **nt = (dcc_tydecl_info_t **)&node->value;
+       ),
 
    ProbeActions, (
+       TODO( 2026-11-16: Examine closely when working on this );
+       nt_CopySpecifiers(specs);
        OpTerm(0);
        OpTerm(2);
        ),

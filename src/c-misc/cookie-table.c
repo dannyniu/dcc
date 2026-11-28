@@ -189,7 +189,7 @@ cookie_t RiceFry_BinOp(cookie_t a, cookie_t b, short opcode, bool is_commutative
     size_t i;
 
     *T = opcode;
-    tweak.cookie_type = cookie_type_hash_tweak;
+    tweak.cookie_type = cookie_type_opcode_tweak;
 
     a = RiceFry_Enciph(a, tweak);
     b = RiceFry_Deciph(b, tweak);
@@ -209,7 +209,7 @@ cookie_t RiceFry_BinOpUndo(cookie_t a, cookie_t b, short opcode, bool is_commuta
     size_t i;
 
     *T = opcode;
-    tweak.cookie_type = cookie_type_hash_tweak;
+    tweak.cookie_type = cookie_type_opcode_tweak;
 
     b = RiceFry_Enciph(b, tweak);
 

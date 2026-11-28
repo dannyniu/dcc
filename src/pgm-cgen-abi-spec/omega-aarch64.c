@@ -232,46 +232,58 @@ static aarch64_register_allocator_t *aarch64_regalloc_create()
 }
 
 static void aarch64_aggregate_type_mapreduce_func(
-    dcc_tydecl_info_t *mdl,
-    dcc_tydecl_info_t *md,
+    int misc,
+    dcc_tydecl_info_t *lr,
     dcc_tydecl_info_t *nt)
 {
-    if( !mdl && !md && nt )
+    // Map.
+    if( nt->machine_specific1 )
+    {
+        // If it's already carrying an HFA classification,
+        // don't change it at this step.
+    }
+    else
     {
         nt->machine_specific1 =
             ((nt->type <= mPointer || nt->type >= mfLdouble) ?
-             0 : // Integer types don't spontaneously form HVA.
-             nt->type * 65536  +
+             -1 : // Integer types don't spontaneously form HVA.
+             (int64_t)nt->type * 65536  +
              nt->size / aarch64_type_desc[ nt->type ]->size );
-
-        if( nt->machine_specific1 % 65536 > 4 )
-            // AAPCS64 says HFA has at most 4 uniquely addressable units.
-            nt->machine_specific1 = 0;
     }
-    else if( mdl && md && nt && mdl->machine_specific1 )
+
+    if( nt->machine_specific1 % 65536 > 4 )
+        // AAPCS64 says HFA has at most 4 uniquely addressable units.
+        nt->machine_specific1 = -1;
+
+    if( lr && nt->machine_specific1 != (uint64_t)-1 )
     {
-        short t1 = mdl->machine_specific1 / 65536, t2 = md->machine_specific1 / 65536;
+        // Reduce.
+        short t1 = lr->machine_specific1 / 65536, t2 = nt->machine_specific1 / 65536;
         // The counting from the previous clause is one-based,
         // the total number of uniquely addressable member
         // must be less than or equal to 4.
 
-        nt->machine_specific1 = t1 != t2 ?
-            0 : // type isn't homogeneous.
-            (int64_t)t1 * 65536 +
+        if( t1 == t2 || // type homogeneity test.
+            lr->machine_specific1 == 0 ) // initializedness test.
+        {
+            // struct(1) or union(2): take the size (accumulated so far) from `lr->size`.
+            if( misc == 1 || misc == 2 ) lr->machine_specific1 = lr->size;
+            else TODO( 2026-11-27: No implementation..? );
 
-            // Catering to the case of nested aggregates,
-            // use the size of the element type, rather than `size_ofbase`.
-            // Because of being called after `TydeclMembersInfoAggregate`,
-            // `nt` will be the sum (for struct) or max (for union)
-            // of `mdl` adn `md` by then, so its size can be used directly.
-            nt->size / aarch64_type_desc[ t1 ]->size;
+            if( lr->machine_specific1 != (uint64_t)-1 )
+                lr->machine_specific1 /= aarch64_type_desc[ t2 ]->size;
+        }
+        else lr->machine_specific1 = -1;
 
-        if( nt->machine_specific1 % 65536 > 4 )
+        if( lr->machine_specific1 != (uint64_t)-1 )
+            lr->machine_specific1 += (int64_t)t2 * 65536;
+
+        if( lr->machine_specific1 % 65536 > 4 )
             // AAPCS64 says HFA has at most 4 uniquely addressable units.
-            nt->machine_specific1 = 0;
+            lr->machine_specific1 = -1;
     }
     else
-        ; // do nothing (2026-10-24: for now).
+        lr->machine_specific1 = -1;
 }
 
 typedef struct aarch64_func_args_placer aarch64_func_args_placer_t;

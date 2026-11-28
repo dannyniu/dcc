@@ -98,7 +98,14 @@ typedef struct {
 
 // could be useful for others.
 lalr_prod_t *find_direct_declaring_identifier(lalr_prod_t *dx);
-bool find_in_specifiers_T(lalr_prod_t *declspecs, const char *spec_keyword, lalr_rule_t baserule, lalr_rule_t genrule, int recursion_term);
+
+// 2026-11-28:
+// Specifiers are lexically white-space delimited
+// keywords (barring `struct`, `union`, and `enum`).
+// As such, this function assume that `genrule` consist
+// of only 2 terms, with the `right_recursive` parameter
+// indicating which is which.
+bool find_in_specifiers_T(lalr_prod_t *declspecs, const char *spec_keyword, lalr_rule_t genrule, int right_recursive);
 DEPRECATED bool find_in_specifiers(lalr_prod_t *declspecs, const char *spec_keyword);
 
 // 2026-10-29: addition(s) for Z-table.

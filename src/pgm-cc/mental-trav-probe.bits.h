@@ -47,7 +47,7 @@ struct eval_stack_chained_ctx {
 //
 #define VarDecls(...) __VA_ARGS__
 #define ProbeActions(...) __VA_ARGS__
-#define OpTerm(n) *operand_index = n; return; case n:;
+#define OpTerm(n) { *operand_index = n; return; case n:; }
 #define X(rule, decls, declsbody, actions, actionsbody, ...)    \
     static void glue(ProbeActions_, rule)(                      \
         lalr_prod_t *node,                                      \
@@ -66,7 +66,8 @@ struct eval_stack_chained_ctx {
 #define X(rule, decls, declsbody, actions, actionsbody, ...)            \
     if( rfp == rule ) {                                                 \
         lalr_prod_t *node = sp->body;                                   \
-        glue(ProbeActions_, rule)(node, ctx, &sp->operand_index);       \
+        glue(ProbeActions_, rule)(node, ctx, &sp->operand_index); \
+        Reached("%s, %td.\n", #rule, sp->operand_index);                 \
         if( sp->operand_index < 0 ) {                                   \
             assert( sp->operand_index == -1 );                          \
             goto finish_eval_1term;                                     \

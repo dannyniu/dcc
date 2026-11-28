@@ -170,6 +170,6 @@ lex_token_t *cppMainProgramCoroutine(cpptu_t *ctx_tu);
 #define eprintf(...) // fprintf(stderr, __VA_ARGS__)
 #define rprintf(file, line, ...) eprintf(file":" #line " " __VA_ARGS__)
 #define rprintf1(file, line, ...) rprintf(file, line, __VA_ARGS__)
-#define Reached(...) rprintf1(__FILE__, __LINE__, __VA_ARGS__);
+#define Reached(...) rprintf1(__FILE__, __LINE__, __VA_ARGS__)
 
 #endif // dcc_cpp_c_h

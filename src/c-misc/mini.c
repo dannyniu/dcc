@@ -50,6 +50,7 @@ void fprint_operand(FILE *fp, mInstr_t *op)
 void fprint_minstr(FILE *fp, mInstr_t *ins)
 {
     fprintf(fp, "%p: %s\t", ins, mini_mnemonics[ins->opcode].name);
+    fprintf(fp, "%016llx %s ", *(uint64_t *)&ins->cookie, ins->registerLoadable ? "rl" : "se");
     fprint_operand(fp, ins), fprintf(fp, ",\t");
     fprint_operand(fp, ins->op), fprintf(fp, ",\t");
     fprint_operand(fp, ins->op1), fprintf(fp, ",\t");

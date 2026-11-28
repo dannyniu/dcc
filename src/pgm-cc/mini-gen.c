@@ -327,14 +327,14 @@ int64_t MiniStream_InsertSaveRestores(
 {
     const struct s2ctx_list_element *node_anch = &ctx->mini_stream->anch_head;
     const struct s2ctx_list_element *listptr;
-    cookie_t cpmt; // abbrev: c=cookie, pmt=permutation.
-    mInstr_t *cur, *nxt;
+    cookie_t cpmt, cpmt_best; // abbrev: c=cookie, pmt=permutation.
+    mInstr_t *cur, *nxt, *nxt_best;
     int64_t paircnt_pp = 0; // count of push/pop pairs.
-    int64_t replctr; // replacement counter.
+    int64_t replctr, replctr_best; // replacement counters.
 
     regavail_stat_t indicat;
     int popped;
-    regid_t regid;
+    regid_t regid, regid_best;
 
 
 start_continue_process_1node:
@@ -348,9 +348,10 @@ start_continue_process_1node:
     // <recomp-elimin added="2026-10-07">
 
     listptr = node_anch;
-    replctr = 0;
+    replctr = replctr_best = 0;
+    regid = regid_best = 0;
+    nxt_best = NULL;
     memset(&cpmt, 0, sizeof(cpmt));
-    regid = 0;
     while( true )
     {
         nxt = (mInstr_t *)listptr->value;
@@ -358,7 +359,7 @@ start_continue_process_1node:
         if( !nxt->registerLoadable )
             break; // 2026-10-07: consider excempting this under certain condition.
 
-        if( !nxt->reuseCandidate ) break;
+        //if( !nxt->reuseCandidate ) break;
 
         // Xor the cookie with the value of the (sub-)expression.
         cpmt = CookieXor(cpmt, nxt->cookie);
@@ -370,18 +371,32 @@ start_continue_process_1node:
         if( nxt->op2 && nxt->op2->registerLoadable ) cpmt = CookieXor(cpmt, nxt->op2->cookie);
 
         regid = regfile->cookie2regid(regfile, nxt);
-        if( regid != 0 ) break;
+        if( regid != 0 )
+        {
+            replctr_best = replctr;
+            regid_best = regid;
+            cpmt_best = cpmt;
+            nxt_best = nxt;
+        }
 
         listptr = listptr->next;
         replctr ++;
     }
 
-    if( regid != 0 && memcmp(&cpmt, &nxt->cookie, sizeof(cpmt)) == 0 )
+    eprint(f, "replctr_best: %lld.\n", replctr_best);
+
+    if( regid_best != 0 && memcmp(&cpmt_best, &nxt_best->cookie, sizeof(cpmt_best)) == 0 )
     {
+        replctr = replctr_best;
+        regid = regid_best;
+        cpmt = cpmt_best;
+        nxt = nxt_best;
+
         // replace this subsequence
-        while( replctr-->0 )
+        while( replctr --> 0 )
         {
             s2obj_t *tmp;
+            node_anch = node_anch->next;
             s2list_shift(ctx->mini_stream, &tmp);
             s2obj_release(tmp);
         }

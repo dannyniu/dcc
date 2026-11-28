@@ -9,11 +9,10 @@ testfunc()
 {
     echo parsing starts.
     #export LLVM_PROFILE_FILE="$HOME/deleteme.instrprof"
-    #lldb \
-        #leaks -atExit -- \
-        #$exec ../tests/cc-text-scalar-types/002.1-aarch64-hfa.c
-    $exec ../tests/cc-text-scalar-types/002.2-decl-eval.c
-    #$exec ../tests/cc-text-scalar-types/002-decl-4dump.c
+    : &&
+        $exec ../tests/cc-text-scalar-types/002.1-aarch64-hfa.c &&
+        $exec ../tests/cc-text-scalar-types/002.2-decl-eval.c &&
+        $exec ../tests/cc-text-scalar-types/002-decl-4dump.c
 }
 
 cd "$(dirname "$0")"

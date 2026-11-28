@@ -179,7 +179,7 @@ void validation_decldump(lalr_stack_t *parsed, cpptu_t *cpptu)
     MetaCtx.mini_stream = s2list_create();
     MetaCtx.scopes_recycled = s2list_create();
     MetaCtx.scoped_decls = s2list_create();
-    s2list_insert(MetaCtx.scoped_decls, s2dict_create()->pobj, s2_setter_gave);
+    s2list_insert(MetaCtx.scoped_decls, (MetaCtx.scope_current = s2dict_create())->pobj, s2_setter_gave);
     MetaCtx.abi_oracle = &OmegaAArch64;
     MetaCtx.stack_entries_ephemerals = s2data_create(0);
     MetaCtx.ctx_tu = cpptu;
@@ -191,6 +191,35 @@ void validation_decldump(lalr_stack_t *parsed, cpptu_t *cpptu)
     //- SemaTrav_CollectReuseStats(expression, &MetaCtx);
 
     fprint_prodval(stdout, declaration, 0);
+
+    //*
+    s2data_t *barid = s2data_from_str("bar");
+    dcc_vardecl_info_t *vd;
+    lalr_prod_t *ds;
+    int subret = ScopedDecls_Lookup(MetaCtx.scoped_decls, barid, &vd);
+    while( subret == s2_access_success )
+    {
+        ds = NULL;
+        vd->declarator = ResolveTowardsSpecifiers(vd->declarator, &ds, &MetaCtx);
+
+        Reached("\n");
+        if( vd->declarator == ds )
+        {
+            QuerySpecifierForQualifier(vd->declarator, "const") && Reached("const,"),
+                QuerySpecifierForQualifier(vd->declarator, "volatile") && Reached("volatile,"),
+                QuerySpecifierForQualifier(vd->declarator, "restrict") && Reached("restrict,");
+            fprint_prodval(stdout, vd->declarator, 0);
+            break;
+        }
+        else
+        {
+            QueryDeclaratorForDirectQualification(vd->declarator, "const") && Reached("const,"),
+                QueryDeclaratorForDirectQualification(vd->declarator, "volatile") && Reached("volatile,"),
+                QueryDeclaratorForDirectQualification(vd->declarator, "restrict") && Reached("restrict,");
+            fprint_prodval(stdout, vd->declarator, 0);
+        }
+    }
+    s2obj_release(barid->pobj);// */
 
     s2obj_release(MetaCtx.stack_entries_ephemerals->pobj);
     s2obj_release(MetaCtx.scoped_decls->pobj);

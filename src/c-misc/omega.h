@@ -32,17 +32,23 @@ struct dcc_tydecl_info {
     // - 0: Not a specifier (may be a declarator, or a list thereof).
     // - 1: Built-in type specifier or qualifier.
     // - 2: `struct-or-union-specifier`.
+    // - 3: reserved for function declarators, may revert.
     // Others TBD.
-    short species;
+    char species;
+
+    // True for `member_names`,
+    // False for `info_anchor`.
+    char is_info_anchor_owned;
 
     // When species is 1:
     // one of the `mini_scalar_types` enumerands.
     // Like `size/align`, this is a property of the declarand.
     short type;
 
-    // When species is 2:
-    // - false means evaluating a union,
-    // - true means evaluating a struct.
+    // - 0: N/A.
+    // - 1: evaluating a struct,
+    // - 2: evaluating a union,
+    // - 3: evaluating a parameters list,
     short misc;
 
     // **important**.
@@ -50,9 +56,17 @@ struct dcc_tydecl_info {
     // not applicable to members and their lists, as they aren't types or objects.
     short is_complete;
 
-    // 2026-10-11 TODO: bit fields.
-    short bit_begin;
-    short bits_span;
+    union {
+        // when `misc` is 1.
+        struct {
+            // 2026-10-11 TODO: bit fields.
+            short bit_begin;
+            short bits_span;
+        };
+
+        // position of the function argument.
+        int arg_pos;
+    };
 
     // Only valid for `species == 1`. Tracks the presence
     // of storage/type specifier/qualifier keywords.
@@ -81,11 +95,26 @@ struct dcc_tydecl_info {
     // Added 2026-11-10:
     // User-defined type(s). This is a processing path trigger
     // when standard-keywords are mixed with user-defined types.
-#define TYPE_SPEC_UDEF     65536L
-    int32_t flagset;
+#define TYPE_SPEC_UDEF     16384L
+    int16_t flagset;
 
-    // Only valid for `species == 2`.
-    s2dict_t *member_names;
+#define TYPE_QUAL_CONST    1L
+#define TYPE_QUAL_VOLATILE 2L
+#define TYPE_QUAL_RESTRICT 4L
+    int16_t qbits;
+
+    union
+    {
+        // Only valid for `species == 2` on the anchor term's node in the AST.
+        // Retained, owned, needs releasing.
+        s2dict_t *member_names;
+
+        // Points to the anchor term:
+        // - `struct-or-union` specifier for aggregate,
+        // - `pointer-base` for certain forms of direct declarators.
+        // Unretained, unowned.
+        dcc_tydecl_info_t *info_anchor;
+    };
 
     // Offset of a struct member from the beginning of the struct.
     int64_t baseaddr; // **important** for struct members.
@@ -109,6 +138,11 @@ struct dcc_tydecl_info {
     // Here, we refer to these 'input' as 'base'.
     int64_t size_ofbase, align_ofbase; // **important** for declarators.
 
+    // 2026-11-25:
+    // Wouldn't have been added if wasn't for the
+    // new C23 benign re-definition ''feature''.
+    cookie_t type_fingerprint;
+
     // flags defined by specific omega instances.
     uint64_t machine_specific1;
     uint64_t machine_specific2;
@@ -118,9 +152,9 @@ dcc_tydecl_info_t *dcc_tydecl_create();
 void fprint_tydecl(FILE *fp, dcc_tydecl_info_t *x, int indentlevel);
 
 typedef void (*omega_aggregate_type_mapreduce_func)(
-    dcc_tydecl_info_t *mdl,
-    dcc_tydecl_info_t *md,
-    dcc_tydecl_info_t *nt);
+    int misc,
+    dcc_tydecl_info_t *lr, // linked recursion,
+    dcc_tydecl_info_t *nt); // node term.
 
 // information regarding function call arguments and return result.
 typedef struct {

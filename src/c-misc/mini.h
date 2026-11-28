@@ -99,7 +99,7 @@ enum mini_opcode {
 };
 #undef m
 struct mini_mnemonic { short opcode; const char *name; };
-struct mini_mnemonic *mini_mnemonics;
+extern struct mini_mnemonic *mini_mnemonics;
 
 // identifies a register.
 // 0 is never a valid register ID.
@@ -123,7 +123,7 @@ struct mInstr {
     s2obj_base;
 
     // metadata attached to `lalr_prod_t` nodes.
-    bool reuseCandidate;
+    bool reuseCandidate DEPRECATED;
 
     // 2026-09-26:
     // can be considered loosely as 'non-void'.

@@ -116,16 +116,39 @@ lalr_prod_t *find_direct_declaring_identifier(lalr_prod_t *dx)
     }
 }
 
-bool find_in_specifiers_T(lalr_prod_t *declspecs, const char *spec_keyword, lalr_rule_t baserule, lalr_rule_t genrule, int recursion_term)
+bool find_in_specifiers_T(lalr_prod_t *declspecs, const char *spec_keyword, lalr_rule_t genrule, int right_recursive)
 {
-    assert( genrule == declspecs_genrule || genrule == type_qual_list_genrule );
-    assert( baserule == declspecs_base || baserule == type_qual_list_base );
+    assert( genrule == declspecs_genrule ||
+            genrule == spec_qual_list_genrule ||
+            genrule == type_qual_list_genrule );
+    assert( right_recursive == 0 || right_recursive == 1);
 
     while( true )
     {
         lalr_rule_t rule = theRule(declspecs);
 
-        lex_token_t *subj = declspecs->terms[0].terminal;
+        lex_token_t *subj;
+
+        if( rule == genrule )
+        {
+            subj = declspecs->terms[right_recursive ? 0 : 1].terminal;
+            while( s2_is_prod(subj->pobj) )
+                subj = ((lalr_prod_t *)subj)->terms[0].terminal;
+
+            if( !s2_is_token(subj) )
+            {
+                // not a keyword.
+                return false;
+            }
+
+            if( strcmp(s2data_weakmap(subj->str), spec_keyword) == 0 )
+                return true;
+
+            declspecs = declspecs->terms[right_recursive ? 1 : 0].production;
+            continue;
+        }
+
+        subj = declspecs->terms[0].terminal;
         while( s2_is_prod(subj->pobj) )
             subj = ((lalr_prod_t *)subj)->terms[0].terminal;
 
@@ -138,17 +161,15 @@ bool find_in_specifiers_T(lalr_prod_t *declspecs, const char *spec_keyword, lalr
         if( strcmp(s2data_weakmap(subj->str), spec_keyword) == 0 )
             return true;
 
-        if( rule == genrule )
-        {
-            declspecs = declspecs->terms[recursion_term].production;
-            continue;
-        }
+        break;
     }
+
+    return false;
 }
 
 bool find_in_specifiers(lalr_prod_t *declspecs, const char *spec_keyword)
 {
-    return find_in_specifiers_T(declspecs, spec_keyword, declspecs_base, declspecs_genrule, 1);
+    return find_in_specifiers_T(declspecs, spec_keyword, declspecs_genrule, 1);
 }
 
 int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ctx_tu)
@@ -197,7 +218,7 @@ int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ct
             {
                 if( s2list_len(sd) != 1 && ctx_tu ) // i.e. not external declaration.
                 {
-                    ccDiagnoseError(ctx_tu, "Identifier redeclared", spelling_and_site(di->declarator->terms[0].production->terms[0].terminal));
+                    ccDiagnoseWarn(ctx_tu, "Identifier redeclared", spelling_and_site(di->declarator->terms[0].production->terms[0].terminal));
                 }
 
                 // 2026-08-12:
@@ -232,6 +253,7 @@ int ScopedDecls_Process1Decl(s2list_t *sd, lalr_prod_t *declaration, cpptu_t *ct
         }
     }
 
+    return s2_access_success;
     assert( 0 );
 }
 
