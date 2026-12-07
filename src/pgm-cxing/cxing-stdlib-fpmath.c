@@ -1,6 +1,7 @@
 /* DannyNiu/NJF, 2026-05-05. Public Domain. */
 
 #include "cxing-stdlib.h"
+#include "expr.h"
 #include <fenv.h>
 #include <math.h>
 
@@ -79,7 +80,7 @@ MathBinding_FuncProto(feRndMode)
             .type = (const void *)&type_nativeobj_morgoth };
     }
 
-    for(i=0; rounding_mode_constants[i].cfenv >= 0; i++)
+    for(i=0; rounding_mode_constants[i].cxing >= 0; i++)
     {
         if( rnd == rounding_mode_constants[i].cfenv )
         {
@@ -112,7 +113,7 @@ MathBinding_FuncProto(feRndMode_manual)
 
     rnd = args[0].proper.l;
 
-    for(i=0; rounding_mode_constants[i].cfenv >= 0; i++)
+    for(i=0; rounding_mode_constants[i].cxing >= 0; i++)
     {
         if( rnd == rounding_mode_constants[i].cxing )
         {
@@ -181,7 +182,7 @@ MathBinding_FuncProto(feRndMode_auto)
     rnd = args[0].proper.l;
     ret->oldmode = fegetround();
 
-    for(i=0; rounding_mode_constants[i].cfenv >= 0; i++)
+    for(i=0; rounding_mode_constants[i].cxing >= 0; i++)
     {
         if( rnd == rounding_mode_constants[i].cxing )
         {
@@ -288,9 +289,12 @@ MathBinding_FuncProto(dtoa)
             .type = (const void *)&type_nativeobj_null };
     }
 
+    s2obj_keep(x->pobj);
+    s2obj_release(x->pobj);
+
     t = snprintf(s2data_weakmap(x), t+1, "%g",
                  ConvertToDouble(args[0]).proper.f);
-    s2data_trunc(x, t); // should always succeed.
+    s2data_trunc(x, t); // shrinking by small amount should always succeed.
 
     return (struct value_nativeobj){
         .proper.p = x,
@@ -299,11 +303,99 @@ MathBinding_FuncProto(dtoa)
 
 MathBinding_FuncProto(atod)
 {
+    s2data_t *v;
+    double ret;
     AssertArgN(1);
     AssertArgImpl(0, s2impl_str, "string");
 
+    v = NumLit_Extract(args[0].proper.p, 10, true);
+
+    if( !v )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    if( !s2data_len(v) )
+    {
+        return (struct value_nativeobj){
+            .proper.p = NULL,
+            .type = (const void *)&type_nativeobj_morgoth };
+    }
+
+    ret = strtod(s2data_weakmap(v), NULL);
+    s2obj_release(v->pobj);
     return (struct value_nativeobj){
-        .proper.f = atof(s2data_weakmap(args[0].proper.p)),
+        .proper.f = ret,
+        .type = (const void *)&type_nativeobj_double };
+}
+
+MathBinding_FuncProto(double2hex)
+{
+    int t;
+    s2data_t *x;
+    AssertArgN(1);
+
+    // 2026-12-05: 
+    // The "%a" specifier relies on a C99-or-later libc,
+    // @dannyniu assumes anything earlier have security vulnerabilities
+    // that CXING cannot mitigate on its own.
+    // C89 compilers may in rare cases pair with newer libc BTW.
+    t = snprintf(NULL, 0, "%a", ConvertToDouble(args[0]).proper.f);
+    if( t < 0 )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    if( !(x = s2data_create(t+1)) )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    s2obj_keep(x->pobj);
+    s2obj_release(x->pobj);
+
+    t = snprintf(s2data_weakmap(x), t+1, "%a",
+                 ConvertToDouble(args[0]).proper.f);
+    s2data_trunc(x, t); // shrinking by small amount should always succeed.
+
+    return (struct value_nativeobj){
+        .proper.p = x,
+        .type = (const void *)&type_nativeobj_s2impl_str };
+}
+
+MathBinding_FuncProto(hex2double)
+{
+    s2data_t *v;
+    double ret;
+    AssertArgN(1);
+    AssertArgImpl(0, s2impl_str, "string");
+
+    v = NumLit_Extract(args[0].proper.p, 16, true);
+
+    if( !v )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    if( !s2data_len(v) )
+    {
+        return (struct value_nativeobj){
+            .proper.p = NULL,
+            .type = (const void *)&type_nativeobj_morgoth };
+    }
+
+    ret = strtod(s2data_weakmap(v), NULL);
+    s2obj_release(v->pobj);
+    return (struct value_nativeobj){
+        .proper.f = ret,
         .type = (const void *)&type_nativeobj_double };
 }
 

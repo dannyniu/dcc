@@ -56,7 +56,7 @@ lex_elem_t LexElems[] = {
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
       .completion = langlex_declit },
 
-    { .pattern = "0[0-7]*"IntSuffixOpt,
+    { .pattern = "0o?[0-7]*"IntSuffixOpt,
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
       .completion = langlex_octlit },
 
@@ -64,19 +64,19 @@ lex_elem_t LexElems[] = {
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
       .completion = langlex_hexlit },
 
-    { .pattern = DecFracLit"(e[-+]"DecDigitSeq")?",
+    { .pattern = DecFracLit"(e[-+]?"DecDigitSeq")?",
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
        .completion = langlex_decfplit },
 
-    { .pattern = DecDigitSeq"(e[-+]"DecDigitSeq")",
+    { .pattern = DecDigitSeq"(e[-+]?"DecDigitSeq")",
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
       .completion = langlex_decfplit },
 
-    { .pattern = "0x"HexFracLit"p[-+]"HexDigitSeq,
+    { .pattern = "0x"HexFracLit"p[-+]?"HexDigitSeq,
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
       .completion = langlex_hexfplit },
 
-    { .pattern = "0x"HexDigitSeq"p[-+]"HexDigitSeq,
+    { .pattern = "0x"HexDigitSeq"p[-+]?"HexDigitSeq,
       .cflags = LIBREG_ICASE|LIBREG_EXTENDED,
       .completion = langlex_hexfplit },
 

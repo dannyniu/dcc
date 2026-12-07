@@ -23,6 +23,8 @@ CxingMathBinding(fpmin)
 // conversion
 CxingMathBinding(dtoa)
 CxingMathBinding(atod)
+CxingMathBinding(double2hex)
+CxingMathBinding(hex2double)
 
 // classification
 CxingMathBinding(fpclassify)

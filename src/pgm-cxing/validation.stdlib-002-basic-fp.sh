@@ -4,7 +4,8 @@ optimize=debug
 testfunc()
 {
     echo Test Start.
-    $exec ../tests/cxing-stdlib/basic-fp-01.cxing
+    $exec ../tests/cxing-stdlib/basic-fp-01.cxing &&
+    $exec ../tests/cxing-stdlib/basic-fp-02.cxing
 }
 
 cd "$(dirname "$0")"

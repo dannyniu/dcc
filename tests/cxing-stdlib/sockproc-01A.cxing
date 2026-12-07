@@ -1,0 +1,25 @@
+subr main()
+{
+    decl srv = socket(AF_INET, SOCK_STREAM, 0);
+    srv.bind(sockaddr() { "sa_family": AF_INET, "sin_port": 0, });
+    srv.listen(0);
+
+    decl sa = srv.getconfig("sockname");
+
+    decl cmdl = array() [ getenv("cx_test_interp"), getenv("cx_sockproc_child"), null ];
+    decl proc = CmdInterp().
+        Argv(cmdl).
+        Argc(2).
+        SetSourceForStdin(srv).
+        Exec();
+
+    decl conn = socket(AF_INET, SOCK_STREAM, 0);
+    conn.connect(sa);
+
+    print("Reached in spA");
+    
+    conn.send("LOGIN\n", 0);
+    conn.flush();
+    conn.shutdown(SHUT_WR);
+    return proc.Wait();
+}

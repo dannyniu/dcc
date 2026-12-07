@@ -286,3 +286,267 @@ s2data_t *StrLit_CookRaw(s2data_t *base, s2data_t *lit)
     s2data_unmap(lit);
     return base;
 }
+
+#define WS_PERMITTED "\x20\x09\x0a\x0b\x0c\x0d"
+#define HTTP_DELIMIT "\"(),/:;<=>?@[\\]{}"
+s2data_t *NumLit_Extract(s2data_t *s, int radix, bool accept_fp)
+{
+    s2data_t *ret;
+    char *sp;
+    int x;
+    bool any_digits = false;
+
+    // Make sure this is in maximal munch order.
+    static const char *namedfps[] = {
+        "INFINITY", "infinity",
+        "INF", "inf", "NAN", "nan",
+        NULL };
+
+    if( !s ) return NULL;
+    sp = s2data_weakmap(s);
+
+    ret = s2data_create(0);
+    if( !ret ) return NULL;
+
+    sp += strspn(sp, WS_PERMITTED);
+
+    if( *sp == '-' || *sp == '+' )
+    {
+        x = s2data_putc(ret, *sp++);
+        if( x != 0 )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+    }
+
+    if( !accept_fp )
+    {
+        if( radix == 2 )
+            if( strncmp(sp, "0b", 2) == 0 || strncmp(sp, "0B", 2) == 0 )
+                sp += 2;
+
+        if( radix == 8 )
+            if( strncmp(sp, "0o", 2) == 0 || strncmp(sp, "0O", 2) == 0 )
+                sp += 2;
+
+        if( radix == 16 )
+            if( strncmp(sp, "0x", 2) == 0 || strncmp(sp, "0X", 2) == 0 )
+                sp += 2;
+    }
+    else
+    {
+        if( radix != 10 && radix != 16 )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+
+        for(x=0; namedfps[x]; x++)
+        {
+            size_t slen = strlen(namedfps[x]);
+            if( strncmp(sp, namedfps[x], slen) == 0 )
+            {
+                // This note is to tell you that @dannyniu is well aware
+                // of the fact `strchr` included "\0" implicitly, and that
+                // he wrote it this way intentionally.
+                if( !strchr(WS_PERMITTED HTTP_DELIMIT, sp[slen]) )
+                {
+                    s2obj_release(ret->pobj);
+                    return NULL;
+                }
+                else
+                {
+                    x = s2data_puts(ret, sp, slen);
+                    if( x != 0 )
+                    {
+                        s2obj_release(ret->pobj);
+                        return NULL;
+                    }
+                    return ret;
+                }
+            }
+        }
+
+        x = false;
+
+        if( radix == 16 )
+            if( strncmp(sp, "0x", 2) == 0 || strncmp(sp, "0X", 2) == 0 )
+                x = true;
+
+        if( x )
+        {
+            x = s2data_puts(ret, sp, 2);
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+            sp += 2;
+        }
+    }
+
+    while( true )
+    {
+        int c = Base36_Char2Int(*sp);
+        if( c < 0 || c >= radix )
+        {
+            break;
+        }
+        else
+        {
+            any_digits = true;
+            x = s2data_putc(ret, *sp++);
+
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+        }
+    }
+
+    if( !accept_fp )
+    {
+        x = s2data_putfin(ret);
+        if( x != 0 )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+
+        if( any_digits )
+            return ret;
+
+        s2obj_release(ret->pobj);
+        return NULL;
+    }
+
+    if( *sp == '.' )
+    {
+        x = s2data_putc(ret, *sp++);
+        if( x != 0 )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+
+        while( true )
+        {
+            int c = Base36_Char2Int(*sp);
+            if( c < 0 || c >= radix )
+            {
+                break;
+            }
+            else
+            {
+                any_digits = true;
+                x = s2data_putc(ret, *sp++);
+                if( x != 0 )
+                {
+                    s2obj_release(ret->pobj);
+                    return NULL;
+                }
+            }
+        }
+    }
+
+    if( radix == 10 )
+    {
+        if( *sp != 'e' && *sp != 'E' && any_digits )
+        {
+            x = s2data_putfin(ret);
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+
+            return ret;
+        }
+        else if( !any_digits )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+        else
+        {
+            x = s2data_putc(ret, *sp++);
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+        }
+    }
+
+    if( radix == 16 )
+    {
+        if( *sp != 'p' && *sp != 'P' && any_digits )
+        {
+            x = s2data_putfin(ret);
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+
+            return ret;
+        }
+        else if( !any_digits )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+        else
+        {
+            x = s2data_putc(ret, *sp++);
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+        }
+    }
+
+    if( *sp == '+' || *sp == '-' )
+    {
+        x = s2data_putc(ret, *sp++);
+        if( x != 0 )
+        {
+            s2obj_release(ret->pobj);
+            return NULL;
+        }
+    }
+
+    while( true )
+    {
+        int c = Base36_Char2Int(*sp);
+        if( c < 0 || c >= 10 ) // exponent is always decimal.
+        {
+            break;
+        }
+        else
+        {
+            any_digits = true;
+            x = s2data_putc(ret, *sp++);
+            if( x != 0 )
+            {
+                s2obj_release(ret->pobj);
+                return NULL;
+            }
+        }
+    }
+
+    x = s2data_putfin(ret);
+    if( x != 0 )
+    {
+        s2obj_release(ret->pobj);
+        return NULL;
+    }
+
+    if( any_digits ) return ret;
+
+    s2obj_release(ret->pobj);
+    return NULL;
+}

@@ -196,8 +196,16 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
         break;
 
     case StandardHandle_Supplied:
-        inhnd = DupHndl(_get_osfhandle(
-                            fileno(s2ref_unwrap(ctx->StdInFp.proper.p))));
+        if( ctx->StdInFp.type == (const void *)&type_nativeobj_Socket )
+        {
+            inhnd = DupHndl(_get_osfhandle(
+                                s2ref_unwrap(ctx->StdInFp.proper.p)));
+        }
+        else
+        {
+            inhnd = DupHndl(_get_osfhandle(
+                                fileno(s2ref_unwrap(ctx->StdInFp.proper.p))));
+        }
         break;
     }
 
@@ -212,8 +220,16 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
         break;
 
     case StandardHandle_Supplied:
-        outhnd = DupHndl(_get_osfhandle(
-                             fileno(s2ref_unwrap(ctx->StdOutFp.proper.p))));
+        if( ctx->StdInFp.type == (const void *)&type_nativeobj_Socket )
+        {
+            outhnd = DupHndl(_get_osfhandle(
+                                 s2ref_unwrap(ctx->StdOutFp.proper.p)));
+        }
+        else
+        {
+            outhnd = DupHndl(_get_osfhandle(
+                                 fileno(s2ref_unwrap(ctx->StdOutFp.proper.p))));
+        }
         break;
     }
 
@@ -228,8 +244,16 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
         break;
 
     case StandardHandle_Supplied:
-        errhnd = DupHndl(_get_osfhandle(
-                             fileno(s2ref_unwrap(ctx->StdErrFp.proper.p))));
+        if( ctx->StdInFp.type == (const void *)&type_nativeobj_Socket )
+        {
+            errhnd = DupHndl(_get_osfhandle(
+                                 s2ref_unwrap(ctx->StdErrFp.proper.p)));
+        }
+        else
+        {
+            errhnd = DupHndl(_get_osfhandle(
+                                 fileno(s2ref_unwrap(ctx->StdErrFp.proper.p))));
+        }
         break;
     }
 
@@ -254,7 +278,6 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
     {
         int64_t cast = CXErrNS(GetLastError, ());
         s2obj_leave(ret->pobj);
-        s2obj_release(cmdl->pobj);
         close(infile[0]);
         close(infile[1]);
         close(outfile[0]);
@@ -431,7 +454,7 @@ struct value_nativeobj CxingImpl_ProcHndl_Wait(
 
     ctx = args[0].proper.p;
     pid = s2ref_unwrap((s2ref_t *)ctx->entries[3].v);
-    if( cwait(&exit_stat, (intptr_t)pid, WAIT_CHILD) == -1 )
+    if( pid != (HANDLE)-1 && cwait(&exit_stat, (intptr_t)pid, WAIT_CHILD) == -1 )
     {
         return (struct value_nativeobj){
             .proper.l = errno,
@@ -439,6 +462,7 @@ struct value_nativeobj CxingImpl_ProcHndl_Wait(
     }
     else
     {
+        ((s2ref_t *)ctx->entries[3].v)->ptr = (void *)(intptr_t) -1;
         return (struct value_nativeobj){
             .proper.l = exit_stat,
             .type = (const void *)&type_nativeobj_long };
@@ -467,8 +491,6 @@ static struct value_nativeobj CxingImpl_ProcHndl_Kill0(
             .proper.l = CXErrNS(GetLastError, ()),
             .type = (const void *)&type_nativeobj_null };
     }
-
-    return CxingImpl_s2Obj_Final(argn, args);
 }
 
 struct value_nativeobj CxingImpl_ProcHndl_Terminate(
@@ -499,7 +521,7 @@ struct value_nativeobj CxingImpl_ProcHndl_Continue(
 {
     (void)argn;
     (void)args;
-    CxingDebug("SIGCONTP is neither supported nor emulated on Windows.\n");
+    CxingDebug("SIGCONT is neither supported nor emulated on Windows.\n");
     return (struct value_nativeobj){
         .proper.l = ENOSYS,
         .type = (const void *)&type_nativeobj_null };
@@ -518,12 +540,4 @@ const type_nativeobj_struct_p8 type_nativeobj_ProcHndl = {
         { .name = "Stop", .member = &CxingValue_ProcHndl_Stop },
         { .name = "Continue", .member = &CxingValue_ProcHndl_Continue },
     },
-};
-
-cxing_builtin_def_t CxingStdlibProcBuiltins[] = {
-    { "CmdInterp", (struct value_nativeobj){
-            .proper.p = CmdInterp,
-            .type = (const void *)&type_nativeobj_subr } },
-
-    {}
 };

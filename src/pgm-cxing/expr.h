@@ -114,4 +114,8 @@ int ChrLit_Unquote(const uint8_t **esc);
 s2data_t *StrLit_Unquote(s2data_t *base, s2data_t *lit);
 s2data_t *StrLit_CookRaw(s2data_t *base, s2data_t *lit);
 
+// the returned object has 1 reference count rather than 1 kept count,
+// as the returned str is intended for parsing by runtime and then released.
+s2data_t *NumLit_Extract(s2data_t *s, int radix, bool accept_fp);
+
 #endif /* cxing_expr_h */

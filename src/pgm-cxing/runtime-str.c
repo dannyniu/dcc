@@ -152,9 +152,6 @@ struct value_nativeobj CxingImpl_s2Data_Equals(
     AssertArgImpl(0, s2impl_str, "string");
     AssertArgImpl(1, s2impl_str, "string");
 
-    // TODO (2026-03-12).
-    //CxingFatal("The `equals` method for strings had not been _correctly_ implemented yet\n");
-
     if( (t = s2data_len(args[0].proper.p)) != s2data_len(args[1].proper.p) )
     {
         return (struct value_nativeobj){

@@ -612,8 +612,6 @@ struct value_nativeobj CxingImpl_RegFile_Open(
 
     ret = s2ref_create(
         fp, (s2ref_final_func_t)CxingImpl_FileRef_Close);
-    s2obj_keep(ret->pobj);
-    s2obj_release(ret->pobj);
 
     if( !ret )
     {
@@ -622,6 +620,9 @@ struct value_nativeobj CxingImpl_RegFile_Open(
             .proper.l = errno,
             .type = (const void *)&type_nativeobj_null };
     }
+
+    s2obj_keep(ret->pobj);
+    s2obj_release(ret->pobj);
 
     return (struct value_nativeobj){
         .proper.p = ret,
@@ -876,6 +877,75 @@ struct value_nativeobj CxingImpl_MkDir(
 #include "cxing-stdlib-io-opendir-Posix.bits.h"
 #endif // _WIN32
 
+struct value_nativeobj CxingImpl_StdIn(
+    int argn, struct value_nativeobj args[])
+{
+    s2ref_t *ret;
+    (void)argn;
+    (void)args;
+
+    ret = s2ref_create(stdin, NULL);
+    if( !ret )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    s2obj_keep(ret->pobj);
+    s2obj_release(ret->pobj);
+
+    return (struct value_nativeobj){
+        .proper.p = ret,
+        .type = (const void *)&type_nativeobj_RegFile };
+}
+
+struct value_nativeobj CxingImpl_StdOut(
+    int argn, struct value_nativeobj args[])
+{
+    s2ref_t *ret;
+    (void)argn;
+    (void)args;
+
+    ret = s2ref_create(stdout, NULL);
+    if( !ret )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    s2obj_keep(ret->pobj);
+    s2obj_release(ret->pobj);
+
+    return (struct value_nativeobj){
+        .proper.p = ret,
+        .type = (const void *)&type_nativeobj_RegFile };
+}
+
+struct value_nativeobj CxingImpl_StdErr(
+    int argn, struct value_nativeobj args[])
+{
+    s2ref_t *ret;
+    (void)argn;
+    (void)args;
+
+    ret = s2ref_create(stderr, NULL);
+    if( !ret )
+    {
+        return (struct value_nativeobj){
+            .proper.l = errno,
+            .type = (const void *)&type_nativeobj_null };
+    }
+
+    s2obj_keep(ret->pobj);
+    s2obj_release(ret->pobj);
+
+    return (struct value_nativeobj){
+        .proper.p = ret,
+        .type = (const void *)&type_nativeobj_RegFile };
+}
+
 cxing_builtin_def_t CxingStdlibIoBuiltins[] = {
     { "open", (struct value_nativeobj){
             .proper.p = CxingImpl_RegFile_Open,
@@ -904,6 +974,18 @@ cxing_builtin_def_t CxingStdlibIoBuiltins[] = {
 
     { "opendir", (struct value_nativeobj){
             .proper.p = CxingImpl_OpenDir,
+            .type = (const void *)&type_nativeobj_subr } },
+
+    { "stdin", (struct value_nativeobj){
+            .proper.p = CxingImpl_StdIn,
+            .type = (const void *)&type_nativeobj_subr } },
+
+    { "stdout", (struct value_nativeobj){
+            .proper.p = CxingImpl_StdOut,
+            .type = (const void *)&type_nativeobj_subr } },
+
+    { "stderr", (struct value_nativeobj){
+            .proper.p = CxingImpl_StdErr,
             .type = (const void *)&type_nativeobj_subr } },
 
     { 0 },

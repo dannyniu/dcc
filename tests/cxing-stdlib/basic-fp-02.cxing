@@ -1,0 +1,61 @@
+method suite_validate(s, n)
+{
+    if( s == "__proto__" ) return;
+    if( int.from(s, this.radix) != n )
+    {
+        this.exitstatus = 1;
+        print("Test doesn't match!:");
+        print(s);
+        print(n);
+        print("");
+    }
+}
+
+method number_validate(i, t)
+{
+    if( i == "__proto__" ) return;
+    decl s = dtoa(double.from(t));
+    decl r = dtoa(atod(t));
+    print("".puts(t).puts(" ").puts(s).puts(" ").puts(r));
+}
+
+subr main()
+{
+    decl suite_runner = dict();
+    suite_runner.__initset__ = suite_validate;
+    suite_runner.exitstatus = 0;
+    suite_runner {
+        "0x123": 0,
+        "0584": 584,
+    };
+
+    suite_runner.radix = 10;
+    suite_runner {
+        "576": 576,
+        "0": 0,
+        "0x384": 0,
+    };
+
+    suite_runner.radix = 2;
+    suite_runner {
+        "1101": 0x0d,
+        "0b1011": 11,
+    };
+
+    suite_runner.radix = 0;
+    suite_runner {
+        "0177": 177,
+        "0o400": 0,
+        "0x8086": 32902,
+    };
+
+    suite_runner.__initset__ = number_validate;
+    suite_runner [
+        "1.25",
+        "12.5",
+        "3.14",
+        "1920",
+    ];
+
+    return suite_runner.exitstatus;
+}

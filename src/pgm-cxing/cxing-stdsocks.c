@@ -17,6 +17,7 @@ typedef struct timeval PLATFORM_TIMEVAL;
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 typedef int PLATFORM_INT;
 typedef int PLATFORM_BOOL;
@@ -30,6 +31,9 @@ PLATFORM_SOCKLEN SockAddrLen(struct sockaddr *backing)
     {
     case AF_INET: return sizeof(struct sockaddr_in);
     case AF_INET6: return sizeof(struct sockaddr_in6);
+#if __has_include(<sys/un.h>)
+    case AF_UNIX: return sizeof(struct sockaddr_un);
+#endif // __has_include(<unistd.h>)
     }
 
     return 0;
@@ -117,7 +121,12 @@ int64_t CxSockErr()
 
 static void CxingImpl_Socket_Close0(void *socket)
 {
-    closesocket((intptr_t)socket);
+    if( (intptr_t)socket != -1 )
+        closesocket((intptr_t)socket);
+
+    // The object is thereafter freed,
+    // the socket handle will no longer be accessible,
+    // hence no more double-closing.
 }
 
 #else // Assume POSIX.
@@ -125,7 +134,12 @@ static void CxingImpl_Socket_Close0(void *socket)
 #define CxSockErr() errno
 static void CxingImpl_Socket_Close0(void *socket)
 {
-    close((intptr_t)socket);
+    if( (intptr_t)socket != -1 )
+        close((intptr_t)socket);
+
+    // The object is thereafter freed,
+    // the socket handle will no longer be accessible,
+    // hence no more double-closing.
 }
 
 #endif // _WIN32
@@ -242,7 +256,7 @@ struct value_nativeobj CxingImpl_Socket_GetDelim(
             }
         }
 
-        if( sret == 0 )
+        if( sret <= 0 )
         {
             if( 0 != s2data_putfin(ret) )
             {
@@ -365,12 +379,18 @@ struct value_nativeobj CxingImpl_Socket_Close(
     AssertArgImpl(0, Socket, "socket");
 
     fr = args[0].proper.p;
+
+    if( fr->ptr != (void *)(intptr_t)-1 )
+    {
 #ifdef _WIN32
-    closesocket(SocketThis);
+        closesocket(SocketThis);
 #else // Assume POSIX.
-    close(SocketThis);
+        close(SocketThis);
 #endif // _WIN32
-    fr->ptr = NULL;
+    }
+
+    // Invalid FD on POSIX, and happens to mean something similar on Win32.
+    fr->ptr = (void *)(intptr_t)-1;
     fr->finalizer = NULL;
 
     return (struct value_nativeobj){
@@ -614,7 +634,7 @@ struct value_nativeobj CxingImpl_Socket_RecvFrom(
 struct value_nativeobj CxingImpl_Socket_Shutdown(
     int argn, struct value_nativeobj args[])
 {
-    ssize_t sret;
+    int sret; // 2026-12-06: Other data-exchanging functions uses `ssize_t`.
     AssertArgN(2);
     AssertArgImpl(0, Socket, "socket");
 
@@ -627,7 +647,7 @@ struct value_nativeobj CxingImpl_Socket_Shutdown(
             .type = (const void *)&type_nativeobj_morgoth };
     }
 
-    sret = shutdown(SocketThis, args[2].proper.l);
+    sret = shutdown(SocketThis, args[1].proper.l);
 
     if( sret == 0 )
     {
@@ -772,15 +792,19 @@ struct value_nativeobj CxingImpl_Socket_Accept(
 #ifdef _WIN32
     if( RefCntSocket->ptr == (void *)INVALID_SOCKET )
     {
+        int err_sv = CxSockErr();
+        s2obj_release(RefCntSocket->pobj);
         return (struct value_nativeobj){
-            .proper.l = CxSockErr(),
+            .proper.l = err_sv,
             .type = (const void *)&type_nativeobj_null };
     }
 #else // Assume POSIX.
     if( (intptr_t)RefCntSocket->ptr == -1 )
     {
+        int err_sv = CxSockErr();
+        s2obj_release(RefCntSocket->pobj);
         return (struct value_nativeobj){
-            .proper.l = CxSockErr(),
+            .proper.l = err_sv,
             .type = (const void *)&type_nativeobj_null };
     }
 #endif // _WIN32
@@ -800,6 +824,64 @@ struct value_nativeobj CxingImpl_Socket_Create(
 {
     s2ref_t *RefCntSocket;
     int oobinline = true;
+
+    if( argn == 1 && args[0].type == (const void *)&type_nativeobj_RegFile )
+    {
+        int fd;
+
+        if( !args[0].proper.p )
+        {
+            CxingDebug("Cannot convert `null` to socket.\n");
+            return (struct value_nativeobj){
+                .proper.p = NULL,
+                .type = (const void *)&type_nativeobj_morgoth };
+        }
+
+        fd = fileno(s2ref_unwrap(args[0].proper.p));
+        if( fd < 0 || fd > 2 )
+        {
+            CxingDebug("Converting non-standard files to sockets "
+                       "may result in undefined behavior.\n");
+        }
+
+        if( !(RefCntSocket = s2ref_create(NULL, NULL)) )
+        {
+            return (struct value_nativeobj){
+                .proper.l = errno,
+                .type = (const void *)&type_nativeobj_null };
+        }
+
+#ifdef _WIN32
+        RefCntSocket->ptr = INVALID_HANDLE_VALUE;
+        if( fd == 0 ) RefCntSocket->ptr = GetStdHandle(STD_INPUT_HANDLE);
+        else if( fd == 1 ) RefCntSocket->ptr = GetStdHandle(STD_OUTPUT_HANDLE);
+        else if( fd == 2 ) RefCntSocket->ptr = GetStdHandle(STD_ERROR_HANDLE);
+        else RefCntSocket->ptr = _get_osfhandle(fd);
+        if( RefCntSocket->ptr == INVALID_SOCKET ||
+            RefCntSocket->ptr == INVALID_HANDLE_VALUE )
+        {
+            s2obj_release(RefCntSocket->pobj);
+            return (struct value_nativeobj){
+                .proper.l = CxSockErr(),
+                .type = (const void *)&type_nativeobj_null };
+        }
+#else // Assume POSIX.
+        RefCntSocket->ptr = (void *)(intptr_t)fd;
+        if( (intptr_t)RefCntSocket->ptr == -1 )
+        {
+            s2obj_release(RefCntSocket->pobj);
+            return (struct value_nativeobj){
+                .proper.l = CxSockErr(),
+                .type = (const void *)&type_nativeobj_null };
+        }
+#endif // _WIN32
+
+        RefCntSocket->finalizer = (s2ref_final_func_t)CxingImpl_Socket_Close0;
+        return (struct value_nativeobj){
+            .proper.p = RefCntSocket,
+            .type = (const void *)&type_nativeobj_Socket };
+    }
+
     AssertArgN(3);
 
     if( !IsInteger(args[0]) )
@@ -844,6 +926,7 @@ struct value_nativeobj CxingImpl_Socket_Create(
 #ifdef _WIN32
     if( RefCntSocket->ptr == (void *)INVALID_SOCKET )
     {
+        s2obj_release(RefCntSocket->pobj);
         return (struct value_nativeobj){
             .proper.l = CxSockErr(),
             .type = (const void *)&type_nativeobj_null };
@@ -851,6 +934,7 @@ struct value_nativeobj CxingImpl_Socket_Create(
 #else // Assume POSIX.
     if( (intptr_t)RefCntSocket->ptr == -1 )
     {
+        s2obj_release(RefCntSocket->pobj);
         return (struct value_nativeobj){
             .proper.l = CxSockErr(),
             .type = (const void *)&type_nativeobj_null };
@@ -943,39 +1027,69 @@ struct value_nativeobj CxingImpl_Socket_GetConfig(
     key = args[1].proper.p;
     optname = s2data_weakmap(key);
 
-#define X_SockOpt_Int(writable, level, opt)                     \
-    if( 0 == strcmp(optname, #level "/" #opt) )                 \
-    {                                                           \
-        PLATFORM_INT v;                                         \
-        PLATFORM_SOCKLEN sz = sizeof v;                         \
-        getsockopt(SocketThis, level, opt, (void *)&v, &sz);    \
-        return (struct value_nativeobj){                        \
-            .proper.l = v,                                      \
-            .type = (const void *)&type_nativeobj_long };       \
+#define X_SockOpt_Int(writable, level, opt)                             \
+    if( 0 == strcmp(optname, #level "/" #opt) )                         \
+    {                                                                   \
+        PLATFORM_INT v;                                                 \
+        PLATFORM_SOCKLEN sz = sizeof v;                                 \
+        int err;                                                        \
+        err = getsockopt(SocketThis, level, opt, (void *)&v, &sz);      \
+        if( err == 0 )                                                  \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = v,                                          \
+                .type = (const void *)&type_nativeobj_long };           \
+        }                                                               \
+        else                                                            \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = CxSockErr(),                                \
+                .type = (const void *)&type_nativeobj_null };           \
+        }                                                               \
     }
 
-#define X_SockOpt_Bool(writable, level, opt)                    \
-    if( 0 == strcmp(optname, #level "/" #opt) )                 \
-    {                                                           \
-        PLATFORM_BOOL v = 19700101;                             \
-        PLATFORM_SOCKLEN sz = sizeof v;                         \
-        getsockopt(SocketThis, level, opt, (void *)&v, &sz);    \
-        return (struct value_nativeobj){                        \
-            .proper.l = v,                                      \
-            .type = (const void *)&type_nativeobj_long };       \
+#define X_SockOpt_Bool(writable, level, opt)                            \
+    if( 0 == strcmp(optname, #level "/" #opt) )                         \
+    {                                                                   \
+        PLATFORM_BOOL v = 19700101;                                     \
+        PLATFORM_SOCKLEN sz = sizeof v;                                 \
+        int err;                                                        \
+        err = getsockopt(SocketThis, level, opt, (void *)&v, &sz);      \
+        if( err == 0 )                                                  \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = v,                                          \
+                .type = (const void *)&type_nativeobj_long };           \
+        }                                                               \
+        else                                                            \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = CxSockErr(),                                \
+                .type = (const void *)&type_nativeobj_null };           \
+        }                                                               \
     }
 
-#define X_SockOpt_Time(writable, level, opt)                    \
-    if( 0 == strcmp(optname, #level "/" #opt) )                 \
-    {                                                           \
-        PLATFORM_TIMEVAL ov;                                    \
-        PLATFORM_SOCKLEN sz = sizeof ov;                        \
-        double v;                                               \
-        getsockopt(SocketThis, level, opt, (void *)&ov, &sz);   \
-        v = ov.tv_sec + ov.tv_usec * 0.000001;                  \
-        return (struct value_nativeobj){                        \
-            .proper.f = v,                                      \
-            .type = (const void *)&type_nativeobj_double };     \
+#define X_SockOpt_Time(writable, level, opt)                            \
+    if( 0 == strcmp(optname, #level "/" #opt) )                         \
+    {                                                                   \
+        PLATFORM_TIMEVAL ov;                                            \
+        PLATFORM_SOCKLEN sz = sizeof ov;                                \
+        double v;                                                       \
+        int err;                                                        \
+        err = getsockopt(SocketThis, level, opt, (void *)&v, &sz);      \
+        if( err == 0 )                                                  \
+        {                                                               \
+            v = ov.tv_sec + ov.tv_usec * 0.000001;                      \
+            return (struct value_nativeobj){                            \
+                .proper.f = v,                                          \
+                .type = (const void *)&type_nativeobj_double };         \
+        }                                                               \
+        else                                                            \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = CxSockErr(),                                \
+                .type = (const void *)&type_nativeobj_null };           \
+        }                                                               \
     }
 
 #define X_SockOpt_DSFA(typeabbrev, writable, level, opt)        \
@@ -1049,6 +1163,7 @@ struct value_nativeobj CxingImpl_Socket_SetConfig(
     {                                                                   \
         PLATFORM_INT v;                                                 \
         PLATFORM_SOCKLEN sz = sizeof v;                                 \
+        int err;                                                        \
         if( !IsInteger(args[2]) )                                       \
         {                                                               \
             CxingDebug("The `%s/%s` option needs to be an integer.\n",  \
@@ -1058,10 +1173,19 @@ struct value_nativeobj CxingImpl_Socket_SetConfig(
                 .type = (const void *)&type_nativeobj_morgoth };        \
         }                                                               \
         v = args[2].proper.l;                                           \
-        setsockopt(SocketThis, level, opt, (void *)&v, sz);             \
-        return (struct value_nativeobj){                                \
-            .proper.l = v,                                              \
-            .type = (const void *)&type_nativeobj_long };               \
+        err = setsockopt(SocketThis, level, opt, (void *)&v, sz);       \
+        if( err == 0 )                                                  \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = v,                                          \
+                .type = (const void *)&type_nativeobj_long };           \
+        }                                                               \
+        else                                                            \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = CxSockErr(),                                \
+                .type = (const void *)&type_nativeobj_null };           \
+        }                                                               \
     }
 
 #define X_SockOpt_Bool(writable, level, opt)                            \
@@ -1069,6 +1193,7 @@ struct value_nativeobj CxingImpl_Socket_SetConfig(
     {                                                                   \
         PLATFORM_BOOL v;                                                \
         PLATFORM_SOCKLEN sz = sizeof v;                                 \
+        int err;                                                        \
         if( !IsInteger(args[2]) )                                       \
         {                                                               \
             CxingDebug("The `%s/%s` option needs to be integral.\n",    \
@@ -1078,10 +1203,19 @@ struct value_nativeobj CxingImpl_Socket_SetConfig(
                 .type = (const void *)&type_nativeobj_morgoth };        \
         }                                                               \
         v = args[2].proper.l != 0;                                      \
-        setsockopt(SocketThis, level, opt, (void *)&v, sz);             \
-        return (struct value_nativeobj){                                \
-            .proper.l = v,                                              \
-            .type = (const void *)&type_nativeobj_long };               \
+        err = setsockopt(SocketThis, level, opt, (void *)&v, sz);       \
+        if( err == 0 )                                                  \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = v,                                          \
+                .type = (const void *)&type_nativeobj_long };           \
+        }                                                               \
+        else                                                            \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = CxSockErr(),                                \
+                .type = (const void *)&type_nativeobj_null };           \
+        }                                                               \
     }
 
 #define X_SockOpt_Time(writable, level, opt)                            \
@@ -1090,6 +1224,7 @@ struct value_nativeobj CxingImpl_Socket_SetConfig(
         PLATFORM_TIMEVAL ov;                                            \
         PLATFORM_SOCKLEN sz = sizeof ov;                                \
         double v;                                                       \
+        int err;                                                        \
         if( args[2].type->typeid == valtyp_double )                     \
         {                                                               \
             v = args[2].proper.f;                                       \
@@ -1111,12 +1246,20 @@ struct value_nativeobj CxingImpl_Socket_SetConfig(
                 .type = (const void *)&type_nativeobj_morgoth };        \
         }                                                               \
         ov.tv_sec = v;                                                  \
-        ov.tv_usec = v * 1000000;                                       \
-        ov.tv_usec %= 1000000;                                          \
-        setsockopt(SocketThis, level, opt, (void *)&ov, sz);            \
-        return (struct value_nativeobj){                                \
-            .proper.f = v,                                              \
-            .type = (const void *)&type_nativeobj_double };             \
+        ov.tv_usec = (v - ov.tv_sec) * 1000000;                         \
+        err = setsockopt(SocketThis, level, opt, (void *)&ov, sz);      \
+        if( err == 0 )                                                  \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = v,                                          \
+                .type = (const void *)&type_nativeobj_double };         \
+        }                                                               \
+        else                                                            \
+        {                                                               \
+            return (struct value_nativeobj){                            \
+                .proper.l = CxSockErr(),                                \
+                .type = (const void *)&type_nativeobj_null };           \
+        }                                                               \
     }
 
 #define X_SockOpt_DSFA(typeabbrev, writable, level, opt)        \

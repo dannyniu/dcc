@@ -1,0 +1,11 @@
+subr main()
+{
+    decl conn = socket(stdin()).accept();
+    print("Reached in spB");
+    decl text = conn.getline();
+
+    print(text);
+    print("hello");
+    print(text);
+    return 0;
+}

@@ -420,7 +420,8 @@ struct value_nativeobj CxingImpl_CmdInterp_SetSourceForStdin(
     AssertArgImpls(
         1,
         AcceptArgImpl(1, RegFile)
-        AcceptArgImpl(1, Pipe),
+        AcceptArgImpl(1, Pipe)
+        AcceptArgImpl(1, Socket),
         "General File");
 
     ret = args[0].proper.p;
@@ -441,7 +442,8 @@ struct value_nativeobj CxingImpl_CmdInterp_SetDestForStdout(
     AssertArgImpls(
         1,
         AcceptArgImpl(1, RegFile)
-        AcceptArgImpl(1, Pipe),
+        AcceptArgImpl(1, Pipe)
+        AcceptArgImpl(1, Socket),
         "General File");
 
     ret = args[0].proper.p;
@@ -462,7 +464,8 @@ struct value_nativeobj CxingImpl_CmdInterp_SetDestForStderr(
     AssertArgImpls(
         1,
         AcceptArgImpl(1, RegFile)
-        AcceptArgImpl(1, Pipe),
+        AcceptArgImpl(1, Pipe)
+        AcceptArgImpl(1, Socket),
         "General File");
 
     ret = args[0].proper.p;

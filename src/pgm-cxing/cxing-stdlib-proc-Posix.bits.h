@@ -246,20 +246,41 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
 
         if( ctx->StdInHandling == StandardHandle_Supplied )
         {
-            FILE *fp = s2ref_unwrap(ctx->StdInFp.proper.p);
-            dup2(fileno(fp), 0);
+            if( ctx->StdInFp.type == (const void *)&type_nativeobj_Socket )
+            {
+                dup2((int)(intptr_t)s2ref_unwrap(ctx->StdInFp.proper.p), 0);
+            }
+            else
+            {
+                FILE *fp = s2ref_unwrap(ctx->StdInFp.proper.p);
+                dup2(fileno(fp), 0);
+            }
         }
 
         if( ctx->StdOutHandling == StandardHandle_Supplied )
         {
-            FILE *fp = s2ref_unwrap(ctx->StdOutFp.proper.p);
-            dup2(fileno(fp), 1);
+            if( ctx->StdInFp.type == (const void *)&type_nativeobj_Socket )
+            {
+                dup2((int)(intptr_t)s2ref_unwrap(ctx->StdOutFp.proper.p), 1);
+            }
+            else
+            {
+                FILE *fp = s2ref_unwrap(ctx->StdOutFp.proper.p);
+                dup2(fileno(fp), 1);
+            }
         }
 
         if( ctx->StdErrHandling == StandardHandle_Supplied )
         {
-            FILE *fp = s2ref_unwrap(ctx->StdErrFp.proper.p);
-            dup2(fileno(fp), 2);
+            if( ctx->StdInFp.type == (const void *)&type_nativeobj_Socket )
+            {
+                dup2((int)(intptr_t)s2ref_unwrap(ctx->StdErrFp.proper.p), 2);
+            }
+            else
+            {
+                FILE *fp = s2ref_unwrap(ctx->StdErrFp.proper.p);
+                dup2(fileno(fp), 2);
+            }
         }
 
         if( !ctx->EnvP ) ctx->EnvP = environ;
@@ -282,25 +303,25 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
             s2data_t *path_builder = s2data_create(0);
             assert( path_builder );
 
-            for(t=0; p[t]; t++)
+            for(t=0; ; t++)
             {
-                if( p[t] == ':' )
+                if( p[t] == ':' || p[t] == '\0')
                 {
-                    assert( 0 == s2data_putc(path_builder, '/') );
-                    assert( 0 == s2data_puts(
-                                path_builder,
-                                ctx->ArgV[0],
-                                strlen(ctx->ArgV[0])) );
-                    assert( 0 == s2data_putfin(path_builder) );
-                    execve(s2data_weakmap(path_builder),
-                           ctx->ArgV, ctx->EnvP);
+                    if( 0 == s2data_putc(path_builder, '/') &&
+                        0 == s2data_puts(
+                            path_builder, ctx->ArgV[0],
+                            strlen(ctx->ArgV[0])) &&
+                        0 == s2data_putfin(path_builder) )
+                        execve(s2data_weakmap(path_builder),
+                               ctx->ArgV, ctx->EnvP);
 
                     // A successful `exec` don't return.
                     // So try the next path component now.
-                    assert( 0 == s2data_trunc(path_builder, 0) );
-                    continue;
+                    s2data_trunc(path_builder, 0);
                 }
-                assert( 0 == s2data_putc(path_builder, p[t]) );
+
+                if( p[t] == '\0' ) break;
+                s2data_putc(path_builder, p[t]);
             }
 
             // The POSIX shell convention for command not found.
@@ -328,8 +349,15 @@ struct value_nativeobj CxingImpl_CmdInterp_Exec(
     }
     else
     {
+        subret = errno;
+        close(infile[0]);
+        close(infile[1]);
+        close(outfile[0]);
+        close(outfile[1]);
+        close(errfile[0]);
+        close(errfile[1]);
         return (struct value_nativeobj){
-            .proper.l = errno,
+            .proper.l = subret,
             .type = (const void *)&type_nativeobj_null };
     }
 }
@@ -393,7 +421,7 @@ struct value_nativeobj CxingImpl_ProcHndl_Wait(
     kvtab_t *ctx;
     pid_t pid;
     int exit_stat;
-    
+
     AssertArgN(1);
     AssertArgImpl(0, ProcHndl, "process handle");
 
@@ -417,7 +445,7 @@ static struct value_nativeobj CxingImpl_ProcHndl_Kill0(
     int argn, struct value_nativeobj args[], int signo)
 {
     kvtab_t *ctx;
-    
+
     AssertArgN(1);
     AssertArgImpl(0, ProcHndl, "process handle");
 
@@ -434,8 +462,6 @@ static struct value_nativeobj CxingImpl_ProcHndl_Kill0(
             .proper.l = errno,
             .type = (const void *)&type_nativeobj_null };
     }
-
-    return CxingImpl_s2Obj_Final(argn, args);
 }
 
 struct value_nativeobj CxingImpl_ProcHndl_Terminate(
@@ -475,12 +501,4 @@ const type_nativeobj_struct_p8 type_nativeobj_ProcHndl = {
         { .name = "Stop", .member = &CxingValue_ProcHndl_Stop },
         { .name = "Continue", .member = &CxingValue_ProcHndl_Continue },
     },
-};
-
-cxing_builtin_def_t CxingStdlibProcBuiltins[] = {
-    { "CmdInterp", (struct value_nativeobj){
-            .proper.p = CmdInterp,
-            .type = (const void *)&type_nativeobj_subr } },
-
-    {}
 };

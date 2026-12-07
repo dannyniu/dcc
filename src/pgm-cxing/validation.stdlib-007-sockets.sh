@@ -10,7 +10,12 @@ testfunc()
         $exec ../tests/cxing-stdlib/sockets-03.cxing &&
         $exec ../tests/cxing-stdlib/sockets-02.cxing &&
         { delay curl http://localhost:8080
-          $exec ../tests/cxing-stdlib/sockets-01.cxing ; }
+          $exec ../tests/cxing-stdlib/sockets-01.cxing ; } 
+        if [ $( set $exec ; echo $# ) = 1 ] ; then
+            export cx_test_interp=$exec
+            export cx_sockproc_child=../tests/cxing-stdlib/sockproc-01B.cxing
+            $exec ../tests/cxing-stdlib/sockproc-01A.cxing
+        fi
 }
 
 cd "$(dirname "$0")"

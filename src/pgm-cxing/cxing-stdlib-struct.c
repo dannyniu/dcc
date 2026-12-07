@@ -1,6 +1,7 @@
 /* DannyNiu/NJF, 2026-05-09. Public Domain. */
 
 #include "cxing-stdlib.h"
+#include "expr.h"
 /*
 void *t;
 #define s2gc_obj_alloc(...) (t = (s2gc_obj_alloc)(__VA_ARGS__), printf("a.%s,%d: %p.\n", __func__, __LINE__, t), t)
@@ -157,6 +158,168 @@ struct value_nativeobj CxingImpl_PrimitiveType_Get(
         .type = (const void *)&type_nativeobj_morgoth };
 }
 
+#define WS_PERMITTED "\x20\x09\x0a\x0b\x0c\x0d"
+struct value_nativeobj IntegerFromStrFactory(
+    int argn, struct value_nativeobj args[], int tw, int ts)
+{
+    int64_t r;
+    s2data_t *s;
+
+    if( argn == 1 || (argn == 2 && IsNull(args[1])) )
+    {
+        AssertArgImpl(0, s2impl_str, "string");
+        s = NumLit_Extract(args[0].proper.p, 10, false);
+        r = 10;
+    }
+    else if( argn == 2 )
+    {
+        AssertArgImpl(0, s2impl_str, "string");
+
+        if( !IsInteger(args[1]) || args[1].proper.u > 36 || args[1].proper.u == 1 )
+            return (struct value_nativeobj){
+                .proper.p = NULL,
+                .type = (const void *)&type_nativeobj_morgoth };
+
+        if( args[1].proper.u == 0 )
+        {
+            const char *sp = s2data_weakmap(args[0].proper.p);
+            sp += strspn(sp, WS_PERMITTED);
+            if( *sp == '-' || *sp == '+' ) sp ++;
+            
+            if( sp[0] == '0' && (sp[1] == 'x' || sp[1] == 'X') )
+            {
+                s = NumLit_Extract(args[0].proper.p, 16, false);
+                r = 16;
+            }
+            else
+            {
+                s = NumLit_Extract(args[0].proper.p, 10, false);
+                r = 10;
+            }
+        }
+        else
+        {
+            s = NumLit_Extract(args[0].proper.p, args[1].proper.u, false);
+            r = args[1].proper.u;
+        }
+    }
+    else
+    {
+        return (struct value_nativeobj){
+            .proper.p = NULL,
+            .type = (const void *)&type_nativeobj_morgoth };
+    }
+
+    if( !s )
+    {
+        if( errno )
+        {
+            int esv = errno;
+            errno = 0;
+            return (struct value_nativeobj){
+                .proper.l = esv,
+                .type = (const void *)&type_nativeobj_null };
+        }
+        else
+        {
+            return (struct value_nativeobj){
+                .proper.p = NULL,
+                .type = (const void *)&type_nativeobj_morgoth };
+        }
+    }
+
+    if( ts == 0 )
+    {
+        r = strtoull(s2data_weakmap(s), NULL, r);
+        if( tw == 1 ) r = (uint8_t)r;
+        if( tw == 2 ) r = (uint16_t)r;
+        if( tw == 4 ) r = (uint32_t)r;
+    }
+    else
+    {
+        r = strtoll(s2data_weakmap(s), NULL, r);
+        if( tw == 1 ) r = (int8_t)r;
+        if( tw == 2 ) r = (int16_t)r;
+        if( tw == 4 ) r = (int32_t)r;
+    }
+
+    s2obj_release(s->pobj);
+    return (struct value_nativeobj){
+        .proper.l = r,
+        .type = (const void *)&type_nativeobj_long };
+}
+
+struct value_nativeobj FloatingPointFromStrFactory(
+    int argn, struct value_nativeobj args[], int tw)
+{
+    int64_t r;
+    double val;
+    s2data_t *s;
+
+    (void)r;
+
+    if( argn == 1 || (argn == 2 && IsNull(args[1])) )
+    {
+        AssertArgImpl(0, s2impl_str, "string");
+        s = NumLit_Extract(args[0].proper.p, 10, true);
+        r = 10;
+    }
+    else if( argn == 2 )
+    {
+        AssertArgImpl(0, s2impl_str, "string");
+
+        if( !IsInteger(args[1]) )
+            return (struct value_nativeobj){
+                .proper.p = NULL,
+                .type = (const void *)&type_nativeobj_morgoth };
+
+        if( args[1].proper.u != 10 && args[1].proper.u != 16 )
+            return (struct value_nativeobj){
+                .proper.p = NULL,
+                .type = (const void *)&type_nativeobj_morgoth };
+
+        s = NumLit_Extract(args[0].proper.p, args[1].proper.u, true);
+        r = args[1].proper.u;
+    }
+    else
+    {
+        return (struct value_nativeobj){
+            .proper.p = NULL,
+            .type = (const void *)&type_nativeobj_morgoth };
+    }
+
+    if( !s )
+    {
+        if( errno )
+        {
+            int esv = errno;
+            errno = 0;
+            return (struct value_nativeobj){
+                .proper.l = esv,
+                .type = (const void *)&type_nativeobj_null };
+        }
+        else
+        {
+            return (struct value_nativeobj){
+                .proper.p = NULL,
+                .type = (const void *)&type_nativeobj_morgoth };
+        }
+    }
+
+    if( tw == 4 )
+    {
+        // we want a potential inexact exception to occur
+        // atomically as part of the conversion.
+        val = strtof(s2data_weakmap(s), NULL);
+    }
+    else val = strtod(s2data_weakmap(s), NULL);
+
+    s2obj_release(s->pobj);
+    return (struct value_nativeobj){
+        .proper.f = val,
+        .type = (const void *)&type_nativeobj_double };
+}
+
 struct value_nativeobj CxingImpl_SignedType_Get(
     int argn, struct value_nativeobj args[])
 {
@@ -164,6 +327,13 @@ struct value_nativeobj CxingImpl_SignedType_Get(
     AssertArgImpl(0, signed_type_obj, "signed integer type object");
     AssertArgImpl(1, s2impl_str, "string");
     return CxingImpl_PrimitiveType_Get(argn, args);
+}
+
+struct value_nativeobj CxingImpl_SignedType_From(
+    int argn, struct value_nativeobj args[])
+{
+    AssertArgImpl(0, signed_type_obj, "signed integer type object");
+    return IntegerFromStrFactory(argn-1, args+1, args[0].proper.u, 1);
 }
 
 struct value_nativeobj CxingImpl_UnsignedType_Get(
@@ -175,6 +345,13 @@ struct value_nativeobj CxingImpl_UnsignedType_Get(
     return CxingImpl_PrimitiveType_Get(argn, args);
 }
 
+struct value_nativeobj CxingImpl_UnsignedType_From(
+    int argn, struct value_nativeobj args[])
+{
+    AssertArgImpl(0, unsigned_type_obj, "unsigned integer type object");
+    return IntegerFromStrFactory(argn-1, args+1, args[0].proper.u, 0);
+}
+
 struct value_nativeobj CxingImpl_FloatingPointType_Get(
     int argn, struct value_nativeobj args[])
 {
@@ -184,39 +361,61 @@ struct value_nativeobj CxingImpl_FloatingPointType_Get(
     return CxingImpl_PrimitiveType_Get(argn, args);
 }
 
+struct value_nativeobj CxingImpl_FloatingPointType_From(
+    int argn, struct value_nativeobj args[])
+{
+    AssertArgImpl(0, floatingpoint_type_obj, "floating point type object");
+    return FloatingPointFromStrFactory(argn-1, args+1, args[0].proper.u);
+}
+
 struct value_nativeobj CxingValue_SignedType_Get = {
     .proper.p = CxingImpl_SignedType_Get,
+    .type = (const void *)&type_nativeobj_method };
+
+struct value_nativeobj CxingValue_SignedType_From = {
+    .proper.p = CxingImpl_SignedType_From,
     .type = (const void *)&type_nativeobj_method };
 
 struct value_nativeobj CxingValue_UnsignedType_Get = {
     .proper.p = CxingImpl_UnsignedType_Get,
     .type = (const void *)&type_nativeobj_method };
 
+struct value_nativeobj CxingValue_UnsignedType_From = {
+    .proper.p = CxingImpl_UnsignedType_From,
+    .type = (const void *)&type_nativeobj_method };
+
 struct value_nativeobj CxingValue_FloatingPointType_Get = {
     .proper.p = CxingImpl_FloatingPointType_Get,
     .type = (const void *)&type_nativeobj_method };
 
-const type_nativeobj_struct_p1 type_nativeobj_signed_type_obj = {
+struct value_nativeobj CxingValue_FloatingPointType_From = {
+    .proper.p = CxingImpl_FloatingPointType_From,
+    .type = (const void *)&type_nativeobj_method };
+
+const type_nativeobj_struct_p2 type_nativeobj_signed_type_obj = {
     .typeid = valtyp_obj,
-    .n_entries = 1,
+    .n_entries = 2,
     .static_members = {
         { .name = "__get__", .member = &CxingValue_SignedType_Get },
+        { .name = "from", .member = &CxingValue_SignedType_From },
     },
 };
 
-const type_nativeobj_struct_p1 type_nativeobj_unsigned_type_obj = {
+const type_nativeobj_struct_p2 type_nativeobj_unsigned_type_obj = {
     .typeid = valtyp_obj,
-    .n_entries = 1,
+    .n_entries = 2,
     .static_members = {
         { .name = "__get__", .member = &CxingValue_UnsignedType_Get },
+        { .name = "from", .member = &CxingValue_UnsignedType_From },
     },
 };
 
-const type_nativeobj_struct_p1 type_nativeobj_floatingpoint_type_obj = {
+const type_nativeobj_struct_p2 type_nativeobj_floatingpoint_type_obj = {
     .typeid = valtyp_obj,
-    .n_entries = 1,
+    .n_entries = 2,
     .static_members = {
         { .name = "__get__", .member = &CxingValue_FloatingPointType_Get },
+        { .name = "from", .member = &CxingValue_FloatingPointType_From },
     },
 };
 
@@ -251,7 +450,8 @@ void cxing_aggregate_member_final(cxing_aggregate_member_t *x)
 
 void cxing_aggregate_final(cxing_aggregate_t *x)
 {
-    s2obj_release(x->members->pobj);
+    if( x->members )
+        s2obj_release(x->members->pobj);
 }
 
 struct value_nativeobj CxingImpl_AggrPack_InitSet0(
@@ -736,8 +936,8 @@ void cxing_data_struct_map_final(cxing_data_struct_map_t *x)
 {
     s2data_unmap(x->src);
     s2obj_release(x->src->pobj);
-    s2obj_release(x->bound_type.aggr->pobj);
-    s2obj_release(x->bindings->pobj);
+    if( x->bound_type.aggr ) s2obj_release(x->bound_type.aggr->pobj);
+    if( x->bindings ) s2obj_release(x->bindings->pobj);
 }
 
 struct value_nativeobj CxingImpl_DataStructMap_AccessUnwrap(
@@ -889,7 +1089,7 @@ struct value_nativeobj CxingImpl_DataStructMap_MemberAccess(
         map_obj = CxingImpl_DataStructMap_AccessUnwrap(
             self->src, self->offset +
             *ulk * self->bound_type.arr->elem_sz, type_obj);
-        
+
         if( map_obj.type == (const void *)&type_nativeobj_data_struct_map_obj )
         {
             subret = s2dict_set(
@@ -1182,15 +1382,15 @@ struct value_nativeobj CxingImpl_s2Data_Map(
     map = (cxing_data_struct_map_t *)s2gc_obj_alloc(
         S2_OBJ_TYPE_DATA_STRUCT_MAP, sizeof *map);
 
-    s2obj_keep(map->pobj);
-    s2obj_release(map->pobj);
-
     if( !map )
     {
         return (struct value_nativeobj){
             .proper.l = errno,
             .type = (const void *)&type_nativeobj_null };
     }
+
+    s2obj_keep(map->pobj);
+    s2obj_release(map->pobj);
 
     map->bindings = s2dict_create();
     if( !map->bindings )

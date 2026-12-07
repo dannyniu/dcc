@@ -16,24 +16,40 @@ double roundeven_emu(double x)
 
 double fmax_emu(double a, double b)
 {
+    if( a == b && b == 0 )
+        if( signbit(a) )
+            return b;
+
     if( a > b || b != b ) return a;
     else return b;
 }
 
 double fmin_emu(double a, double b)
 {
+    if( a == b && b == 0 )
+        if( signbit(a) )
+            return a;
+
     if( a < b || b != b ) return a;
     else return b;
 }
 
 double fpmax_emu(double a, double b)
 {
+    if( a == b && b == 0 )
+        if( signbit(a) )
+            return b;
+
     if( a > b || a != a ) return a;
     else return b;
 }
 
 double fpmin_emu(double a, double b)
 {
+    if( a == b && b == 0 )
+        if( signbit(a) )
+            return a;
+
     if( a < b || a != a ) return a;
     else return b;
 }
@@ -67,6 +83,9 @@ double pown(double x, long long n)
 
 double rootn(double x, long long n)
 {
+    if( n == 0 )
+        return sqrt(-1);
+
     if( n&1 )
     {
         return copysign(pow(fabs(x), 1.0/n), x);
